@@ -134,3 +134,116 @@ def test_sqlite_concurrent_writes_do_not_lock(client):
 def test_settings_hide_database_host_from_recruiters(client):
     s = client.get("/api/settings", headers=login(client)).json
     assert s["database"]["host"] in (None, "hidden", "local file")
+
+
+# ---------------- findings from the code-review subagent ----------------
+def _upload(client, h, job_id, path, name):
+    return client.post("/api/applications/upload", headers=h, content_type="multipart/form-data",
+                       data={"job_id": str(job_id), "files": [(open(path, "rb"), name)]})
+
+
+def test_c1_reevaluation_preserves_human_hiring_stage(client):
+    mgr = login(client, "manager@lires.bh")
+    items = client.get("/api/applications?job_id=1", headers=mgr).json["items"]
+    a, b = [x for x in items if not x["finalized"]][:2]
+    client.patch(f"/api/applications/{a['application_id']}", json={"status": "interview"}, headers=mgr)
+    client.patch(f"/api/applications/{b['application_id']}", json={"status": "rejected"}, headers=mgr)
+    client.post("/api/jobs/1/rescore", headers=mgr)
+    client.post(f"/api/applications/{b['application_id']}/reevaluate", headers=mgr)
+    got = {x["application_id"]: x["status"] for x in client.get("/api/applications?job_id=1", headers=mgr).json["items"]}
+    assert got[a["application_id"]] == "interview"
+    assert got[b["application_id"]] == "rejected"
+
+
+def test_c2_dedupe_preserves_existing_skills(client):
+    h = login(client)
+    tariq = next(s for s in C if s[0] == "Tariq Mansoor")
+    with client.app.app_context():
+        before = len(Candidate.query.filter_by(name="Tariq Mansoor").first().skills)
+    pdf = client.tmp / "t2.pdf"
+    write_pdf(resume_text(tariq), pdf)
+    _upload(client, h, 2, pdf, "t2.pdf")
+    with client.app.app_context():
+        c = Candidate.query.filter_by(name="Tariq Mansoor").one()
+        assert len(c.skills) >= before > 0
+
+
+def test_c2_portal_cannot_overwrite_existing_profile(client):
+    with client.app.app_context():
+        victim = Candidate.query.filter_by(name="Zainab Al-Mahmood").one()
+        email, title, cid = victim.email, victim.current_title, victim.candidate_id
+        victim.verified = True
+        db.session.commit()
+    pdf = client.tmp / "evil.pdf"
+    write_pdf("Mallory Hacker\nChief Hacker\n10 years Python React Docker AWS\nExpected salary: 9,000 BHD", pdf)
+    r = client.post("/api/public/apply", content_type="multipart/form-data", data={
+        "job_id": "2", "name": "Mallory Hacker", "email": email.upper(), "consent": "true",
+        "file": (open(pdf, "rb"), "evil.pdf")})
+    assert r.status_code == 201
+    with client.app.app_context():
+        v = db.session.get(Candidate, cid)
+        assert v.current_title == title and v.name == "Zainab Al-Mahmood" and v.expected_salary != 9000
+
+
+def test_i1_pdf_export_survives_markup_in_resume(client):
+    h = login(client)
+    pdf = client.tmp / "markup.pdf"
+    write_pdf("Ali <b>Bold & Co\nSenior Python Developer\nLocation: <b>Manama <img src=\"/etc/passwd\"/>\n"
+              "6 years Python Flask React PostgreSQL Docker", pdf)
+    aid = _upload(client, h, 1, pdf, "markup.pdf").json["created"][0]["application_id"]
+    rid = client.get(f"/api/applications/{aid}", headers=h).json["application"]["report_id"]
+    r = client.get(f"/api/reports/{rid}/pdf", headers=h)
+    assert r.status_code == 200 and r.data[:4] == b"%PDF"
+    r.headers["Content-Disposition"].encode("latin-1")
+
+
+def test_i1_pdf_download_with_arabic_name(client):
+    h = login(client, "manager@lires.bh")
+    a = client.get("/api/applications?job_id=1", headers=h).json["items"][1]
+    client.put(f"/api/candidates/{a['candidate_id']}", headers=h, json={"name": "إبراهيم أحمد"})
+    client.post(f"/api/applications/{a['application_id']}/report", headers=h)
+    rid = client.get(f"/api/applications/{a['application_id']}", headers=h).json["application"]["report_id"]
+    r = client.get(f"/api/reports/{rid}/pdf", headers=h)
+    assert r.status_code == 200
+    r.headers["Content-Disposition"].encode("latin-1")
+
+
+def test_i2_arabic_filename_is_accepted(client):
+    h = login(client)
+    pdf = client.tmp / "ar.pdf"
+    write_pdf(resume_text(SAMPLES[0]), pdf)
+    r = _upload(client, h, 1, pdf, "السيرة الذاتية.pdf")
+    assert len(r.json["created"]) == 1, r.json
+
+
+def test_i7_portal_rejects_absurd_salary(client):
+    pdf = client.tmp / "s.pdf"
+    write_pdf(resume_text(SAMPLES[1]), pdf)
+    r = client.post("/api/public/apply", content_type="multipart/form-data", data={
+        "job_id": "1", "name": "Nadia K", "email": "nk@example.bh", "consent": "true", "expected_salary": "-500",
+        "file": (open(pdf, "rb"), "s.pdf")})
+    assert r.status_code == 400
+
+
+def test_i8_manager_cannot_force_delete_job_with_finalized_evaluations(client):
+    mgr = login(client, "manager@lires.bh")
+    r = client.delete("/api/jobs/1?force=1", headers=mgr)
+    assert r.status_code == 403
+
+
+def test_csv_formula_injection_is_neutralised(client):
+    from app.services.reports import _csv
+    import csv
+    import io
+    row = next(csv.reader(io.StringIO(_csv([["=HYPERLINK(\"http://x\")", "+1", "ok", -3.5]]).decode("utf-8-sig"))))
+    assert row == ["'=HYPERLINK(\"http://x\")", "'+1", "ok", "-3.5"]  # numbers are untouched
+
+
+def test_unknown_api_route_returns_json_404(client):
+    r = client.get("/api/does-not-exist")
+    assert r.status_code == 404 and r.is_json
+
+
+def test_bad_query_params_are_400_not_500(client):
+    h = login(client)
+    assert client.get("/api/applications?job_id=abc", headers=h).status_code == 400

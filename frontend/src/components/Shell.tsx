@@ -29,9 +29,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [q, setQ] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    api.get("/settings").then((r) => setEngine(r.data.llm)).catch(() => {});
-  }, [loc.pathname === "/settings"]);
+  useEffect(() => {  // cheap cached endpoint; refreshed when leaving/entering Settings (where it can change)
+    api.get("/engine-status").then((r) => setEngine(r.data)).catch(() => {});
+  }, [loc.pathname === "/settings"]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

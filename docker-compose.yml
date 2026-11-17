@@ -8,6 +8,8 @@ services:
       OLLAMA_URL: http://ollama:11434
       UPLOAD_DIR: /data/uploads
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/lires.db}
+      SECRET_FILE: /data/secret.key          # random key generated once and kept on the volume
+      SEED_DEMO: ${SEED_DEMO:-false}         # true = demo users/data (well-known passwords!)
     volumes: [lires-data:/data]
     depends_on: [ollama]
 

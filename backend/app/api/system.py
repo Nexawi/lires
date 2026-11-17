@@ -10,8 +10,8 @@ from ..models import (Application, AuditLog, Candidate, EvaluationReport, JobPos
                       SkillProfile, SystemSetting, User)
 from ..services.analytics import dashboard
 from ..services.audit import audit
-from ..services.reports import analytics_csv
-from .common import ANY, MANAGERS, err, roles
+from ..services.reports import analytics_csv, download_headers
+from .common import ANY, MANAGERS, as_bool, err, qint, roles
 
 bp = Blueprint("system", __name__)
 
@@ -24,17 +24,17 @@ def health():
 @bp.get("/analytics")
 @roles(*ANY)
 def analytics():
-    job = db.session.get(JobPosting, request.args.get("job_id", type=int) or 0)
+    job = db.session.get(JobPosting, qint("job_id", 0))
     return jsonify(dashboard(job))
 
 
 @bp.get("/analytics/export.csv")
 @roles(*ANY)
 def analytics_export():
-    job = db.session.get(JobPosting, request.args.get("job_id", type=int) or 0)
+    job = db.session.get(JobPosting, qint("job_id", 0))
     audit("export.analytics_csv", "job", job.job_id if job else None, current_user.user_id)
     return Response(analytics_csv(dashboard(job)), mimetype="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=LIRES_dashboard.csv"})
+                    headers=download_headers("LIRES_dashboard.csv"))
 
 
 @bp.get("/benchmarks")
@@ -59,7 +59,7 @@ def refresh_benchmarks():
 
 
 # ---------------- Settings & Supabase sync status ----------------
-RUNTIME_KEYS = {"OLLAMA_MODEL": str, "OLLAMA_URL": str, "LLM_TEMPERATURE": float, "LLM_FALLBACK": bool}
+RUNTIME_KEYS = {"OLLAMA_MODEL": str, "OLLAMA_URL": str, "LLM_TEMPERATURE": float, "LLM_FALLBACK": as_bool}
 
 
 def apply_runtime_settings(app):
@@ -74,6 +74,18 @@ def apply_runtime_settings(app):
     eng._down_until = 0
 
 
+@bp.get("/engine-status")
+@roles(*ANY)
+def engine_status():
+    """Cheap endpoint for the header strip; cached for 30 s so navigation never waits on an Ollama probe."""
+    cache = current_app.extensions.setdefault("engine_status_cache", {"t": 0.0, "v": None})
+    if cache["v"] is None or time.time() - cache["t"] > 30:
+        st = current_app.extensions["lires"]["engine"].status()
+        cache["v"] = {k: st.get(k) for k in ("active_engine", "reachable", "model_available", "model")}
+        cache["t"] = time.time()
+    return jsonify(cache["v"])
+
+
 @bp.get("/settings")
 @roles(*ANY)
 def get_settings():
@@ -85,15 +97,18 @@ def get_settings():
     counts = {m.__tablename__: db.session.query(m).count() for m in
               (User, JobPosting, Candidate, Application, EvaluationReport, SkillProfile, MarketBenchmark, AuditLog)}
     last = db.session.query(db.func.max(Application.evaluated_at)).scalar()
+    admin = current_user.role == "admin"
+    hidden = "hidden"
     return jsonify(
-        llm=eng.status() | {"temperature": eng.ollama.temperature, "url": eng.ollama.url,
+        llm=eng.status() | {"temperature": eng.ollama.temperature, "url": eng.ollama.url if admin else hidden,
                             "timeout": eng.ollama.timeout},
-        database={"dialect": url.get_backend_name(), "host": url.host if is_pg else "local file",
-                  "database": url.database if is_pg else str(url.database).split("/")[-1],
+        database={"dialect": url.get_backend_name(),
+                  "host": (url.host if is_pg else "local file") if admin else hidden,
+                  "database": (url.database if is_pg else str(url.database).split("/")[-1]) if admin else hidden,
                   "is_supabase": bool(url.host and "supabase" in url.host),
                   "tables": tables, "row_counts": counts, "last_evaluation": last.isoformat() + "Z" if last else None,
                   "rls_script": "supabase/schema.sql"},
-        storage={"local_dir": str(cfg["UPLOAD_DIR"]), "supabase_bucket": cfg["SUPABASE_BUCKET"]
+        storage={"local_dir": str(cfg["UPLOAD_DIR"]) if admin else hidden, "supabase_bucket": cfg["SUPABASE_BUCKET"]
                  if cfg["SUPABASE_URL"] and cfg["SUPABASE_SERVICE_KEY"] else None},
         market_api={"provider": "RapidAPI JSearch" if cfg["RAPIDAPI_KEY"] else "LIRES GCC Reference Dataset",
                     "configured": bool(cfg["RAPIDAPI_KEY"]), "cache_days": cfg["BENCHMARK_CACHE_DAYS"]},
@@ -112,15 +127,20 @@ def put_settings():
     for key, typ in RUNTIME_KEYS.items():
         if key in b:
             try:
-                val = typ(b[key]) if typ is not bool else bool(b[key])
+                val = typ(b[key])
             except (TypeError, ValueError):
                 return err(f"Invalid value for {key}")
+            if key == "LLM_TEMPERATURE" and not 0 <= val <= 2:
+                return err("Temperature must be between 0 and 2")
+            if key == "OLLAMA_URL" and not str(val).startswith(("http://", "https://")):
+                return err("Ollama URL must start with http:// or https://")
             row = db.session.get(SystemSetting, key) or SystemSetting(key=key)
             row.value = val
             db.session.add(row)
             changed[key] = val
     db.session.commit()
     apply_runtime_settings(current_app._get_current_object())
+    current_app.extensions.pop("engine_status_cache", None)
     audit("settings.updated", None, None, current_user.user_id, **changed)
     return get_settings()
 

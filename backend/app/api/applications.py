@@ -6,15 +6,15 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_file
 from flask_jwt_extended import current_user
 
 from ..extensions import db
-from ..models import APPLICATION_STATUSES, Application, Candidate, JobPosting, SkillProfile
+from ..models import APPLICATION_STATUSES, Application, Candidate, JobPosting, SkillProfile, cut
 from ..services.audit import audit
 from ..services.benchmark import multi_level
-from ..services.pipeline import submit
-from ..services.reports import comparison_csv, leaderboard_csv, upsert_report
+from ..services.pipeline import claim, claim_many, submit
+from ..services.reports import comparison_csv, download_headers, leaderboard_csv, upsert_report
 from ..services.skills_catalog import canonicalize
 from ..services.storage import delete_file, push_to_supabase, save_upload
 from ..services.text_extraction import allowed_file, sniff_ok
-from .common import ANY, MANAGERS, err, get_or_404, roles
+from .common import ANY, MANAGERS, err, get_or_404, qfloat, qint, roles
 
 bp = Blueprint("applications", __name__)
 
@@ -42,12 +42,13 @@ def create_applications(job: JobPosting, files, user_id=None, source="recruiter"
             delete_file(str(path))
             rejected.append({"file": name, "reason": "File content does not match its extension"})
             continue
-        push_to_supabase(path, cfg)
+        obj = push_to_supabase(path, cfg)
         stem = Path(original).stem.replace("_", " ").replace("-", " ")
-        cand = Candidate(name=(prefill or {}).get("name") or stem.title()[:120], resume_path=str(path),
-                         resume_filename=original, consent=consent,
-                         email=(prefill or {}).get("email"), phone=(prefill or {}).get("phone"),
-                         expected_salary=(prefill or {}).get("expected_salary"))
+        pf = prefill or {}
+        cand = Candidate(name=cut(pf.get("name") or stem.title(), 160) or "Unknown Candidate", resume_path=str(path),
+                         resume_filename=original, storage_object=obj, consent=consent,
+                         email=cut((pf.get("email") or "").lower(), 160), phone=cut(pf.get("phone"), 60),
+                         expected_salary=pf.get("expected_salary"))
         db.session.add(cand)
         db.session.flush()
         app = Application(candidate_id=cand.candidate_id, job_id=job.job_id, status="received",
@@ -62,7 +63,7 @@ def create_applications(job: JobPosting, files, user_id=None, source="recruiter"
 @bp.post("/applications/upload")
 @roles(*ANY)
 def upload():
-    job = db.session.get(JobPosting, request.form.get("job_id", type=int) or 0)
+    job = db.session.get(JobPosting, qint("job_id", 0, request.form))
     if job is None:
         return err("Select a valid job posting")
     if job.status == "closed":
@@ -74,7 +75,7 @@ def upload():
         return err(f"Batch limit is {current_app.config['MAX_BATCH_FILES']} files (FR-01)")
     created, rejected = create_applications(job, files, current_user.user_id)
     audit("resume.uploaded", "job", job.job_id, current_user.user_id, count=len(created), rejected=len(rejected))
-    submit([a.application_id for a in created])
+    submit(claim_many(created))
     return jsonify(created=[a.to_dict(with_eval=False) for a in created], rejected=rejected), 201
 
 
@@ -83,18 +84,20 @@ def upload():
 def leaderboard():
     q = Application.query.join(Candidate)
     a = request.args
-    if a.get("job_id"):
-        q = q.filter(Application.job_id == int(a["job_id"]))
+    job_id, min_score, max_car = qint("job_id"), qfloat("min_score"), qfloat("max_car")
+    exp_min, exp_max = qfloat("exp_min"), qfloat("exp_max")
+    if job_id is not None:
+        q = q.filter(Application.job_id == job_id)
     if a.get("status"):
         q = q.filter(Application.status.in_(a["status"].split(",")))
-    if a.get("min_score"):
-        q = q.filter(Application.suitability_score >= float(a["min_score"]))
-    if a.get("max_car"):
-        q = q.filter(Application.cost_to_ability_ratio <= float(a["max_car"]))
-    if a.get("exp_min"):
-        q = q.filter(Candidate.years_experience >= float(a["exp_min"]))
-    if a.get("exp_max"):
-        q = q.filter(Candidate.years_experience <= float(a["exp_max"]))
+    if min_score is not None:
+        q = q.filter(Application.suitability_score >= min_score)
+    if max_car is not None:
+        q = q.filter(Application.cost_to_ability_ratio <= max_car)
+    if exp_min is not None:
+        q = q.filter(Candidate.years_experience >= exp_min)
+    if exp_max is not None:
+        q = q.filter(Candidate.years_experience <= exp_max)
     if a.get("q"):
         like = f"%{a['q']}%"
         skill_ids = db.session.query(SkillProfile.candidate_id).filter(SkillProfile.skill_name.ilike(like))
@@ -117,7 +120,7 @@ def leaderboard():
             (x.candidate.parsed_data_json or {}).get("highest_education_level", "none")
             if (x.candidate.parsed_data_json or {}).get("highest_education_level") in EDU_LEVELS else "none") >= need]
     total = len(items)
-    page, per = max(1, a.get("page", 1, type=int)), min(200, a.get("per_page", 25, type=int))
+    page, per = max(1, qint("page", 1)), max(1, min(200, qint("per_page", 25)))
     page_items = items[(page - 1) * per: page * per]
     return jsonify(items=[x.to_dict() for x in page_items], total=total, page=page, per_page=per,
                    statuses=APPLICATION_STATUSES)
@@ -126,7 +129,7 @@ def leaderboard():
 @bp.get("/applications/poll")
 @roles(*ANY)
 def poll():
-    ids = [int(i) for i in (request.args.get("ids") or "").split(",") if i.strip().isdigit()][:200]
+    ids = [int(i) for i in (request.args.get("ids") or "").split(",") if i.strip().isdigit()][:200]  # noqa
     apps = Application.query.filter(Application.application_id.in_(ids)).all() if ids else []
     return jsonify(items=[{"application_id": x.application_id, "status": x.status, "stage_note": x.stage_note,
                            "suitability_score": x.suitability_score, "rank": x.rank, "error": x.error,
@@ -195,8 +198,8 @@ def reevaluate(aid):
     app = get_or_404(Application, aid)
     if app.finalized:
         return err("Evaluation is finalized and immutable (NFR-08)", 409)
-    app.status, app.stage_note = "processing", "Queued for re-evaluation"
-    db.session.commit()
+    if not claim(app, "Queued for re-evaluation"):
+        return err("This application is already being processed", 409)
     audit("application.reevaluate", "application", aid, current_user.user_id)
     submit([aid])
     return jsonify(application=app.to_dict(with_eval=False))
@@ -236,12 +239,13 @@ def delete_application(aid):
 @roles(*ANY)
 def export_leaderboard():
     q = Application.query.filter(Application.suitability_score.isnot(None))
-    if request.args.get("job_id"):
-        q = q.filter(Application.job_id == int(request.args["job_id"]))
+    job_id = qint("job_id")
+    if job_id is not None:
+        q = q.filter(Application.job_id == job_id)
     apps = q.order_by(Application.job_id, Application.rank).all()
     audit("export.leaderboard_csv", "job", request.args.get("job_id", type=int), current_user.user_id, rows=len(apps))
     return Response(leaderboard_csv(apps), mimetype="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=LIRES_leaderboard.csv"})
+                    headers=download_headers("LIRES_leaderboard.csv"))
 
 
 # ---------------- Comparison (FR-06 local, FR-07 organisational, FR-08 market) ----------------
@@ -282,7 +286,7 @@ def compare_export():
     apps = _compare_apps()
     audit("export.comparison_csv", None, None, current_user.user_id, ids=[a.application_id for a in apps])
     return Response(comparison_csv(apps), mimetype="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=LIRES_comparison.csv"})
+                    headers=download_headers("LIRES_comparison.csv"))
 
 
 # ---------------- Candidate profile verification & data rights ----------------
@@ -312,43 +316,50 @@ def update_candidate(cid):
     """HR verification of the LLM-parsed profile; edited skills are stored with source='manual'."""
     c = get_or_404(Candidate, cid)
     b = request.get_json(silent=True) or {}
-    for f in ("name", "email", "phone", "location", "current_title", "education"):
+    sizes = {"name": 160, "email": 160, "phone": 60, "location": 120, "current_title": 160, "education": 200}
+    for f, n in sizes.items():
         if f in b:
-            setattr(c, f, (str(b[f]).strip() or None) if b[f] is not None else None)
-    for f in ("years_experience", "expected_salary"):
-        if f in b:
-            setattr(c, f, float(b[f]) if b[f] not in (None, "") else None)
+            setattr(c, f, cut(b[f], n))
+    if "email" in b and c.email:
+        c.email = c.email.lower()
+    if "years_experience" in b:
+        c.years_experience = qfloat("years_experience", None, b, 0, 60)
+    if "expected_salary" in b:
+        c.expected_salary = qfloat("expected_salary", None, b, 150, 20000)
     pdj = dict(c.parsed_data_json or {})
     if "highest_education_level" in b:
+        from ..services.llm_engine import EDU_LEVELS
+        if b["highest_education_level"] not in EDU_LEVELS:
+            return err("Invalid education level")
         pdj["highest_education_level"] = b["highest_education_level"]
     if "skills" in b and isinstance(b["skills"], list):
-        SkillProfile.query.filter_by(candidate_id=c.candidate_id).delete()
-        seen = set()
+        for s in list(c.skills):
+            c.skills.remove(s)
+        cleaned = []
         for s in b["skills"]:
             nm = canonicalize(str(s.get("skill_name") or s.get("name") or ""))
-            if nm and nm not in seen:
-                seen.add(nm)
-                db.session.add(SkillProfile(candidate_id=c.candidate_id, skill_name=nm,
-                                            proficiency_level=max(0, min(100, float(s.get("proficiency_level") or 60))),
-                                            years=s.get("years"), source="manual"))
-        pdj["skills"] = [{"name": n, "proficiency": next(
-            (float(s.get("proficiency_level") or 60) for s in b["skills"]
-             if canonicalize(str(s.get("skill_name") or s.get("name") or "")) == n), 60)} for n in seen]
+            if not nm or nm in {x[0] for x in cleaned}:
+                continue
+            raw = s.get("proficiency_level")
+            try:
+                lvl = 60.0 if raw in (None, "") else max(0.0, min(100.0, float(raw)))  # 0 stays 0
+            except (TypeError, ValueError):
+                return err(f"Invalid proficiency for {nm}")
+            cleaned.append((nm, lvl, s.get("years")))
+        for nm, lvl, yrs in cleaned:
+            c.skills.append(SkillProfile(skill_name=cut(nm, 120), proficiency_level=lvl,
+                                         years=yrs if isinstance(yrs, (int, float)) else None, source="manual"))
+        pdj["skills"] = [{"name": nm, "proficiency": lvl} for nm, lvl, _ in cleaned]  # order preserved
     pdj.update({k: getattr(c, k) for k in ("name", "location", "current_title", "years_experience")})
     pdj["expected_salary_bhd"] = c.expected_salary
     c.parsed_data_json = pdj
     if "verified" in b:
-        c.verified = bool(b["verified"])
+        c.verified = b["verified"] is True or str(b["verified"]).lower() == "true"
     db.session.commit()
     audit("candidate.verified" if c.verified else "candidate.updated", "candidate", cid, current_user.user_id,
           fields=list(b.keys()))
     if b.get("reevaluate"):
-        ids = [a.application_id for a in c.applications if not a.finalized]
-        for a in c.applications:
-            if a.application_id in ids:
-                a.status = "processing"
-        db.session.commit()
-        submit(ids)
+        submit(claim_many([a for a in c.applications if not a.finalized], "Queued after profile verification"))
     return jsonify(candidate={**c.to_dict(full=True),
                               "applications": [a.to_dict(with_candidate=False) for a in c.applications]})
 
@@ -359,7 +370,7 @@ def erase_candidate(cid):
     """Right to erasure (NFR-09, PDPL/GDPR): removes file, profile, skills, applications and reports."""
     c = get_or_404(Candidate, cid)
     jobs = {a.job_id for a in c.applications}
-    delete_file(c.resume_path)
+    delete_file(c.resume_path, c.storage_object)
     audit("candidate.erased", "candidate", cid, current_user.user_id, commit=False, applications=len(c.applications))
     db.session.delete(c)
     db.session.commit()
@@ -373,7 +384,7 @@ def erase_candidate(cid):
 @roles(*ANY)
 def download_resume(cid):
     c = get_or_404(Candidate, cid)
-    if not c.resume_path or not Path(c.resume_path).exists():
+    if not c.resume_path or c.resume_path.startswith("supabase://") or not Path(c.resume_path).exists():
         return err("Resume file not available", 404)
     audit("candidate.resume_download", "candidate", cid, current_user.user_id)
     return send_file(c.resume_path, as_attachment=True, download_name=c.resume_filename or "resume")

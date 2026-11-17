@@ -33,17 +33,29 @@ export function errMsg(e: unknown, fallback = "Something went wrong"): string {
   return ax?.response?.data?.error || ax?.message || fallback;
 }
 
-/** Download an authenticated file (PDF/CSV/JSON) through the API. */
+/** Download an authenticated file (PDF/CSV/JSON) through the API. Never throws: failures are announced
+ * with a "lires:error" window event that the toast provider displays. */
 export async function download(path: string, filename: string) {
-  const r = await api.get(path, { responseType: "blob" });
-  const cd = r.headers["content-disposition"] as string | undefined;
-  const m = cd?.match(/filename=([^;]+)/);
-  const url = URL.createObjectURL(r.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = m ? m[1].replace(/"/g, "") : filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  try {
+    const r = await api.get(path, { responseType: "blob" });
+    const cd = r.headers["content-disposition"] as string | undefined;
+    const utf = cd?.match(/filename\*=UTF-8''([^;]+)/);
+    const plain = cd?.match(/filename="?([^";]+)"?/);
+    const url = URL.createObjectURL(r.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = utf ? decodeURIComponent(utf[1]) : plain ? plain[1] : filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) {
+    // error bodies arrive as a Blob when responseType is "blob" — decode them to show the real message
+    let msg = errMsg(e, "Download failed");
+    const blob = (e as AxiosError<Blob>)?.response?.data;
+    if (blob instanceof Blob) {
+      try { msg = JSON.parse(await blob.text()).error || msg; } catch { /* not JSON */ }
+    }
+    window.dispatchEvent(new CustomEvent("lires:error", { detail: msg }));
+  }
 }

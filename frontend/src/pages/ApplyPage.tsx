@@ -71,7 +71,7 @@ export default function ApplyPage() {
               <h2 className="text-headline-lg">Application received</h2>
               <p className="text-body-md text-on-surface-variant max-w-md">Thank you for applying for <b className="text-on-surface">{done.job_title}</b>. Keep your tracking code to follow your application.</p>
               <div className="font-mono text-headline-lg text-primary bg-surface-container-lowest px-space-lg py-space-sm rounded-xl tracking-widest">{done.tracking_code}</div>
-              <Link to={`/careers/status?code=${done.tracking_code}&email=${encodeURIComponent(done.email)}`} className="btn-primary"><Icon n="track_changes" />Track status</Link>
+              <Link to={`/careers/status?code=${done.tracking_code}`} className="btn-primary"><Icon n="track_changes" />Track status</Link>
             </div>
           ) : (
             <form onSubmit={submit} className="card flex flex-col gap-space-md">

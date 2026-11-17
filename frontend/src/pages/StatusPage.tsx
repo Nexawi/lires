@@ -19,7 +19,7 @@ export default function StatusPage() {
   async function lookup(e?: FormEvent) {
     e?.preventDefault();
     setBusy(true); setError("");
-    try { const r = await api.get("/public/status", { params: { code, email } }); setS(r.data); } catch (err) { setS(null); setError(errMsg(err)); } finally { setBusy(false); }
+    try { const r = await api.post("/public/status", { code, email }); setS(r.data); } catch (err) { setS(null); setError(errMsg(err)); } finally { setBusy(false); }
   }
   useEffect(() => { if (code && email) lookup(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

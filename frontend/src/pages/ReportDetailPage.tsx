@@ -43,7 +43,8 @@ export default function ReportDetailPage() {
             <span className="px-space-xs py-0.5 rounded bg-surface-container text-primary-fixed-dim uppercase">Dossier #REP-{d.report_id}</span>
           </nav>
           <div className="flex items-center gap-space-sm flex-wrap font-mono text-label-sm">
-            <span className="inline-flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container text-on-surface-variant"><Icon n="fingerprint" className="text-sm text-outline" />sha256 {d.content_hash.slice(0, 10)}…{d.content_hash.slice(-4)}</span>
+            <span className="inline-flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container text-on-surface-variant"><Icon n="fingerprint" className="text-sm text-outline" />sha256 {d.content_hash.slice(0, 10)}…{d.content_hash.slice(-4)}
+              <span className={d.integrity_ok ? "text-secondary" : "text-error"}>{d.integrity_ok ? "verified" : "MISMATCH"}</span></span>
             {d.finalized ? <span className="pill bg-secondary-container/20 text-secondary text-label-sm"><span className="w-1.5 h-1.5 rounded-full bg-secondary" />Finalized & immutable (NFR-08)</span>
               : <span className="pill bg-tertiary-container/20 text-tertiary text-label-sm">Draft — re-generated on re-evaluation</span>}
             <span className="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded bg-surface-container text-primary"><Icon n="neurology" className="text-sm" />{r.audit.engine}</span>

@@ -3,6 +3,9 @@
 The LLM proposes per-criterion scores; the backend applies the rubric weights so the final
 0–100 score is reproducible and consistent across every candidate of a job batch.
 """
+import threading
+from collections import defaultdict
+
 from ..extensions import db
 from ..models import Application
 
@@ -19,8 +22,18 @@ def weighted_score(criteria_results: list[dict], rubric: list[dict]) -> tuple[fl
     return round(acc, 1), breakdown
 
 
+_rank_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
+
+
 def rerank_job(job_id: int) -> None:
-    """Dense ranking by score desc; ties broken by lower cost-to-ability ratio, then submission time."""
+    """Ordinal ranking by score desc; ties broken by lower cost-to-ability ratio, then submission time.
+    Serialised per job so concurrent workers cannot commit interleaved (duplicate) ranks."""
+    with _rank_locks[job_id]:
+        _rerank(job_id)
+
+
+def _rerank(job_id: int) -> None:
+    db.session.expire_all()
     apps = (Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None))
             .all())
     apps.sort(key=lambda a: (-(a.suitability_score or 0), a.cost_to_ability_ratio or 1e9, a.submitted_at))

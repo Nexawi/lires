@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
-import json
 from datetime import datetime
+from xml.sax.saxutils import escape
 
 from flask import current_app
 
@@ -61,7 +60,7 @@ def upsert_report(app: Application, user_id: int | None = None) -> EvaluationRep
     if app.finalized and app.report:
         return app.report
     data = build_report(app)
-    digest = hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+    digest = EvaluationReport.compute_hash(data)
     rep = app.report or EvaluationReport(application_id=app.application_id)
     rep.report_json, rep.content_hash = data, digest
     rep.generated_at, rep.generated_by = utcnow(), user_id
@@ -73,119 +72,173 @@ def upsert_report(app: Application, user_id: int | None = None) -> EvaluationRep
 # --------------------------------------------------------------------------------------
 # PDF rendering (reportlab)
 # --------------------------------------------------------------------------------------
+def _e(v) -> str:
+    """Escape for reportlab Paragraph markup — resume/LLM text must never be interpreted as tags (finding I1)."""
+    return escape("" if v is None else str(v))
+
+
+def _font() -> tuple[str, str]:
+    """Use a Unicode TTF (Arabic/extended glyphs) when one is available on the host, else Helvetica."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    for regular, bold in (("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+                          ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf"),
+                          ("/Library/Fonts/Arial Unicode.ttf", "/Library/Fonts/Arial Unicode.ttf")):
+        try:
+            pdfmetrics.registerFont(TTFont("LiresSans", regular))
+            pdfmetrics.registerFont(TTFont("LiresSans-Bold", bold))
+            return "LiresSans", "LiresSans-Bold"
+        except Exception:  # noqa: BLE001
+            continue
+    return "Helvetica", "Helvetica-Bold"
+
+
+def _rtl(text: str) -> str:
+    """Shape Arabic for display when arabic-reshaper/python-bidi are installed (optional)."""
+    if not any("\u0600" <= ch <= "\u06ff" for ch in text):
+        return text
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+        return get_display(arabic_reshaper.reshape(text))
+    except ImportError:
+        return text
+
+
 def render_report_pdf(rep: EvaluationReport) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import (KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
-                                    TableStyle)
+    from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table
 
     r = rep.report_json
     h, s = r["header"], r["scores"]
+
+    def t(v):  # safe text: shaped (Arabic) + escaped
+        return _e(_rtl("" if v is None else str(v)))
+
     INK, MUTED, INDIGO, EMER, AMBER, RED, LINE = (colors.HexColor(x) for x in
                                                   ("#0F172A", "#64748B", "#4F46E5", "#059669", "#B45309",
                                                    "#DC2626", "#E2E8F0"))
+    reg, bold = _font()
     ss = getSampleStyleSheet()
-    base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=9.5, leading=13.5,
-                          textColor=INK)
+    base = ParagraphStyle("b", parent=ss["Normal"], fontName=reg, fontSize=9.5, leading=13.5, textColor=INK)
     small = ParagraphStyle("s", parent=base, fontSize=8, leading=11, textColor=MUTED)
-    h1 = ParagraphStyle("h1", parent=base, fontName="Helvetica-Bold", fontSize=18, leading=22)
-    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11.5, leading=15,
-                        textColor=INDIGO, spaceBefore=10, spaceAfter=4)
+    h1 = ParagraphStyle("h1", parent=base, fontName=bold, fontSize=18, leading=22)
+    h2 = ParagraphStyle("h2", parent=base, fontName=bold, fontSize=11.5, leading=15, textColor=INDIGO,
+                        spaceBefore=10, spaceAfter=4)
     right = ParagraphStyle("r", parent=small, alignment=TA_RIGHT)
 
-    def score_color(v):
-        return EMER if (v or 0) >= 85 else INDIGO if (v or 0) >= 75 else AMBER if (v or 0) >= 60 else RED
+    def col(v):
+        return (EMER if (v or 0) >= 85 else INDIGO if (v or 0) >= 75 else AMBER if (v or 0) >= 60 else RED).hexval()
+
+    def num(v, fmt="{:g}"):
+        return "—" if v is None else fmt.format(v)
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=14 * mm,
-                            bottomMargin=16 * mm, title=f"LIRES Evaluation – {h['candidate_name']}")
-    el = []
-    el.append(Table([[Paragraph("<b>LIRES</b> · AI Talent Intelligence", base),
-                      Paragraph(f"Report #REP-{rep.report_id} · {datetime.utcnow():%d %b %Y}", right)]],
-                    colWidths=[95 * mm, 83 * mm], style=[("LINEBELOW", (0, 0), (-1, -1), 0.6, LINE),
-                                                          ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-    el.append(Spacer(1, 8))
-    el.append(Paragraph(h["candidate_name"] or "Candidate", h1))
-    el.append(Paragraph(f"{h.get('current_title') or ''} · {h.get('location') or ''}", small))
-    el.append(Paragraph(f"Evaluated for <b>{h['job_title']}</b> ({h['job_code']}) · Tracking {h['tracking_code']}",
-                        base))
-    el.append(Spacer(1, 8))
+                            bottomMargin=16 * mm, title="LIRES Evaluation Report")
+    el = [Table([[Paragraph("<b>LIRES</b> · AI Talent Intelligence", base),
+                  Paragraph(f"Report #REP-{rep.report_id} · {datetime.utcnow():%d %b %Y}", right)]],
+                colWidths=[95 * mm, 83 * mm], style=[("LINEBELOW", (0, 0), (-1, -1), 0.6, LINE),
+                                                      ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]),
+          Spacer(1, 8),
+          Paragraph(t(h.get("candidate_name") or "Candidate"), h1),
+          Paragraph(f"{t(h.get('current_title'))} · {t(h.get('location'))}", small),
+          Paragraph(f"Evaluated for <b>{t(h.get('job_title'))}</b> ({t(h.get('job_code'))}) · "
+                    f"Tracking {t(h.get('tracking_code'))}", base),
+          Spacer(1, 8)]
 
     rec = r.get("recommendation") or {}
-    tiles = [[Paragraph(f"<font size=8 color='#64748B'>SUITABILITY</font><br/><font size=20 color='{score_color(s['suitability']).hexval()}'><b>{s['suitability'] or 0:g}</b></font><font size=9>/100</font><br/><font size=8>Tier {s.get('tier')}</font>", base),
-              Paragraph(f"<font size=8 color='#64748B'>COST-TO-ABILITY</font><br/><font size=20><b>{s['cost_to_ability_ratio'] or '—'}</b></font><font size=9> BHD/pt</font><br/><font size=8>{s['car_band']['label']}</font>", base),
-              Paragraph(f"<font size=8 color='#64748B'>BATCH RANK</font><br/><font size=20><b>#{s['rank'] or '—'}</b></font><font size=9> of {s['batch_size']}</font><br/><font size=8>P{s['percentile']:.0f}</font>", base),
-              Paragraph(f"<font size=8 color='#64748B'>RECOMMENDATION</font><br/><font size=13 color='{score_color(s['suitability']).hexval()}'><b>{rec.get('verdict', '—')}</b></font><br/><font size=8>{rec.get('action', '')}</font>", base)]]
+    sc = s.get("suitability")
+    tiles = [[Paragraph(f"<font size=8 color='#64748B'>SUITABILITY</font><br/><font size=20 color='{col(sc)}'><b>{num(sc)}</b></font><font size=9>/100</font><br/><font size=8>Tier {t(s.get('tier'))}</font>", base),
+              Paragraph(f"<font size=8 color='#64748B'>COST-TO-ABILITY</font><br/><font size=20><b>{num(s.get('cost_to_ability_ratio'))}</b></font><font size=9> BHD/pt</font><br/><font size=8>{t((s.get('car_band') or {}).get('label'))}</font>", base),
+              Paragraph(f"<font size=8 color='#64748B'>BATCH RANK</font><br/><font size=20><b>#{num(s.get('rank'))}</b></font><font size=9> of {num(s.get('batch_size'))}</font><br/><font size=8>P{num(s.get('percentile'), '{:.0f}')}</font>", base),
+              Paragraph(f"<font size=8 color='#64748B'>RECOMMENDATION</font><br/><font size=13 color='{col(sc)}'><b>{t(rec.get('verdict', '—'))}</b></font><br/><font size=8>{t(rec.get('action', ''))}</font>", base)]]
     el.append(Table(tiles, colWidths=[44.5 * mm] * 4, style=[
         ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("INNERGRID", (0, 0), (-1, -1), 0.6, LINE),
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
-    el.append(Paragraph(f"Cost-to-Ability = Expected Salary ÷ Suitability = {s['formula']} "
-                        f"(salary source: {s['salary_source']}).", small))
-
-    el.append(Paragraph("Executive Synopsis", h2))
-    el.append(Paragraph(r.get("synopsis") or "", base))
-
-    el.append(Paragraph("Competency Assessment", h2))
+    el.append(Paragraph(f"Cost-to-Ability = Expected Salary ÷ Suitability = {t(s.get('formula'))} "
+                        f"(salary source: {t(s.get('salary_source'))}).", small))
+    el += [Paragraph("Executive Synopsis", h2), Paragraph(t(r.get("synopsis")), base),
+           Paragraph("Competency Assessment", h2)]
     rows = [["Criterion", "Weight", "Score", "Points", "Evidence"]]
     for c in r.get("criteria", []):
-        rows.append([Paragraph(c["name"], base), f"{c.get('weight', 0):g}%",
-                     Paragraph(f"<font color='{score_color(c['score']).hexval()}'><b>{c['score']:g}</b></font>", base),
-                     f"{c.get('points', 0):.1f}/{c.get('max_points', 0):.0f}", Paragraph(c.get("evidence", ""), small)])
+        rows.append([Paragraph(t(c.get("name")), base), f"{c.get('weight', 0):g}%",
+                     Paragraph(f"<font color='{col(c.get('score'))}'><b>{num(c.get('score'))}</b></font>", base),
+                     f"{c.get('points', 0):.1f}/{c.get('max_points', 0):.0f}", Paragraph(t(c.get("evidence")), small)])
     el.append(Table(rows, colWidths=[42 * mm, 15 * mm, 15 * mm, 20 * mm, 86 * mm], repeatRows=1, style=[
-        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8), ("TEXTCOLOR", (0, 0), (-1, 0), MUTED),
+        ("FONT", (0, 0), (-1, 0), bold, 8), ("TEXTCOLOR", (0, 0), (-1, 0), MUTED),
         ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("FONTSIZE", (1, 1), (3, -1), 9)]))
+        ("FONT", (1, 1), (3, -1), reg, 9)]))
 
-    def bullet_block(title, items, fmt):
-        if not items:
-            return
-        el.append(Paragraph(title, h2))
-        for it in items:
-            el.append(Paragraph("• " + fmt(it), base))
+    def bullets(title, items, fmt):
+        if items:
+            el.append(Paragraph(title, h2))
+            el.extend(Paragraph("• " + fmt(it), base) for it in items)
 
-    bullet_block("Key Strengths", r.get("strengths"), lambda x: f"<b>{x.get('title')}</b> — {x.get('detail', '')}")
-    bullet_block("Skill Gaps", r.get("gaps"),
-                 lambda x: f"<b>{x.get('skill')}</b> <font color='#B45309'>[{x.get('impact', '').upper()}]</font> — {x.get('detail', '')}")
-    bullet_block("Suggested Interview Questions", r.get("interview_questions"),
-                 lambda x: f"<i>{x.get('topic', '')}</i>: {x.get('question')}")
+    bullets("Key Strengths", r.get("strengths"), lambda x: f"<b>{t(x.get('title'))}</b> — {t(x.get('detail'))}")
+    bullets("Skill Gaps", r.get("gaps"), lambda x: f"<b>{t(x.get('skill'))}</b> <font color='#B45309'>"
+            f"[{t(str(x.get('impact', '')).upper())}]</font> — {t(x.get('detail'))}")
+    bullets("Suggested Interview Questions", r.get("interview_questions"),
+            lambda x: f"<i>{t(x.get('topic'))}</i>: {t(x.get('question'))}")
 
     b = r.get("benchmark") or {}
     loc, org, mkt = b.get("local", {}), b.get("organizational", {}), b.get("market", {})
     el.append(KeepTogether([
         Paragraph("Multi-Level Benchmark", h2),
         Table([["Level", "Reference", "Candidate position"],
-               ["Local (batch)", f"avg {loc.get('batch_avg')} · median {loc.get('batch_median')}",
-                f"Rank #{loc.get('rank')} of {loc.get('batch_size')} · P{loc.get('percentile')}"],
-               ["Organisational", f"{org.get('population')} evaluations · avg {org.get('org_avg')}",
-                f"P{org.get('percentile')}"],
-               ["Market", f"{mkt.get('source')}",
-                f"Salary P50 {mkt.get('salary_p50'):,.0f} BHD · delta {mkt.get('salary_delta_pct')}%"
-                if mkt.get('salary_p50') else "—"]],
+               ["Local (batch)", f"avg {num(loc.get('batch_avg'))} · median {num(loc.get('batch_median'))}",
+                f"Rank #{num(loc.get('rank'))} of {num(loc.get('batch_size'))} · P{num(loc.get('percentile'))}"],
+               ["Organisational", f"{num(org.get('population'))} evaluations · avg {num(org.get('org_avg'))}",
+                f"P{num(org.get('percentile'))}"],
+               ["Market", Paragraph(t(mkt.get("source")), small),
+                f"Salary P50 {num(mkt.get('salary_p50'), '{:,.0f}')} BHD · delta {num(mkt.get('salary_delta_pct'))}%"]],
               colWidths=[32 * mm, 78 * mm, 68 * mm], style=[
-                  ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8), ("FONTSIZE", (0, 1), (-1, -1), 8.5),
+                  ("FONT", (0, 0), (-1, 0), bold, 8), ("FONT", (0, 1), (-1, -1), reg, 8.5),
                   ("TEXTCOLOR", (0, 0), (-1, 0), MUTED), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE)])]))
 
     a = r.get("audit", {})
     el.append(Spacer(1, 10))
     el.append(Paragraph(
-        f"Source document: {a.get('document')} · Uploaded by {a.get('uploaded_by')} · Engine: {a.get('engine')} · "
-        f"Content hash: {rep.content_hash[:16]}… · {'FINALIZED (immutable)' if rep.application.finalized else 'Draft'}",
-        small))
-    el.append(Paragraph(r.get("disclaimer", ""), small))
+        f"Source document: {t(a.get('document'))} · Uploaded by {t(a.get('uploaded_by'))} · Engine: {t(a.get('engine'))} · "
+        f"Content hash: {t((rep.content_hash or '')[:16])}… · "
+        f"{'FINALIZED (immutable)' if rep.application.finalized else 'Draft'}"
+        f"{'' if rep.verify_hash() else ' · WARNING: content hash mismatch'}", small))
+    el.append(Paragraph(t(r.get("disclaimer", "")), small))
     doc.build(el)
     return buf.getvalue()
+
+
+def download_headers(filename: str) -> dict:
+    """ASCII fallback + RFC 5987 UTF-8 name so Arabic names never break latin-1 HTTP headers (finding I1)."""
+    import re
+    import unicodedata
+    from urllib.parse import quote
+    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode()
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", ascii_name).strip("_.") or "LIRES_export"
+    ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
+    if ext and not ascii_name.endswith("." + ext):
+        ascii_name += "." + ext
+    return {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"}
 
 
 # --------------------------------------------------------------------------------------
 # CSV exports
 # --------------------------------------------------------------------------------------
+def _cell(v):
+    """Neutralise spreadsheet formula injection: text starting with = + - @ (or tab/CR) is prefixed with '."""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + v
+    return v
+
+
 def _csv(rows: list[list]) -> bytes:
     out = io.StringIO()
-    csv.writer(out).writerows(rows)
+    csv.writer(out).writerows([[_cell(v) for v in row] for row in rows])
     return ("﻿" + out.getvalue()).encode("utf-8")  # BOM so Excel opens UTF-8 correctly
 
 

@@ -26,7 +26,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy ..\.env.example .env        # macOS/Linux: cp ../.env.example .env   (edit as needed)
-flask --app wsgi seed            # demo users, 3 jobs, 25 evaluated synthetic resumes
+flask --app wsgi seed            # demo users, 3 jobs, 25 evaluated synthetic resumes (local demo only)
 flask --app wsgi run --port 5000
 
 # 3) Frontend (new terminal)
@@ -51,9 +51,11 @@ Sample resumes for testing upload are in `samples/`.
 ## 2. Docker (everything incl. Ollama)
 
 ```bash
-cp .env.example .env             # optional — set DATABASE_URL for Supabase
+cp .env.example .env             # set ADMIN_EMAIL + ADMIN_PASSWORD (first admin), optionally DATABASE_URL
 docker compose up --build        # → http://localhost:5000
+# demo data instead:  SEED_DEMO=true docker compose up --build   (well-known demo passwords — local only)
 ```
+The JWT secret is generated once and stored on the data volume; set `SECRET_KEY` (32+ chars) to manage it yourself.
 The `ollama-pull` job downloads the model on first run (several minutes). Until it finishes, LIRES keeps working with the deterministic fallback engine and switches to Ollama automatically.
 
 ## 3. Connecting Supabase
@@ -61,7 +63,7 @@ The `ollama-pull` job downloads the model on first run (several minutes). Until 
 1. Supabase → **Project Settings → Database → Connection string → URI** (pooler, port 6543).
 2. Put it in `backend/.env` as `DATABASE_URL=postgresql://postgres.<ref>:<password>@…:6543/postgres`.
 3. In the Supabase **SQL editor**, run `supabase/schema.sql` — creates the tables (the API also auto-creates them) and enables **Row Level Security**, so the public anon key cannot read candidate data.
-4. Optional resume storage: create a private bucket `resumes` and set `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`.
+4. Optional resume storage: create a private bucket `resumes` and set `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`. Files are kept locally *and* in the bucket; the bucket object path is stored in `candidates.storage_object` and both copies are deleted on erasure.
 5. `flask --app wsgi seed` then start the server. **Settings & Supabase Sync** shows the live connection, table row counts and last sync.
 
 ## 4. How the requirements map to the code
@@ -92,9 +94,9 @@ If Ollama is unreachable, a deterministic engine (keyword + semantic-implication
 ## 5. Tests
 
 ```bash
-cd backend && pytest -q        # 10 end-to-end API tests (auth/RBAC, rubric validation, upload pipeline,
-                               # ranking, compare, PDF/CSV, finalize, analytics, portal, erasure, admin)
+cd backend && pytest -q        # 29 tests: 10 end-to-end API tests + 19 regression tests from the code review
 ```
+See `docs/CODE_REVIEW.md` for the review findings and how each was fixed.
 
 ## 6. Project structure
 
@@ -121,4 +123,6 @@ docker-compose.yml         api + ollama + model pull
 `POST /applications/upload` · `GET /applications?job_id=&min_score=&max_car=&q=` · `GET /applications/:id` ·
 `PATCH /applications/:id` · `POST /applications/:id/finalize` · `GET /compare?ids=` · `PUT /candidates/:id` ·
 `DELETE /candidates/:id` · `GET /reports` · `GET /reports/:id/pdf` · `GET /analytics?job_id=` ·
-`GET /settings` · `POST /settings/test-llm` · `GET /audit` · `GET /public/jobs` · `POST /public/apply` · `GET /public/status`
+`GET /settings` · `GET /engine-status` · `POST /settings/test-llm` · `GET /audit` · `GET /public/jobs` · `POST /public/apply` · `POST /public/status`
+
+Hiring stages are never changed by the pipeline: re-scoring parks a human decision in `hold_status` and restores it.

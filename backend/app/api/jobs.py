@@ -9,8 +9,8 @@ from ..extensions import db
 from ..models import Application, JobPosting
 from ..services.audit import audit
 from ..services.llm_engine import EDU_LEVELS
-from ..services.pipeline import submit
-from .common import ANY, MANAGERS, err, get_or_404, roles
+from ..services.pipeline import claim_many, submit
+from .common import ANY, MANAGERS, err, get_or_404, qfloat, roles
 
 bp = Blueprint("jobs", __name__)
 
@@ -63,14 +63,34 @@ def _next_code(dept: str | None) -> str:
     return code
 
 
+SIZES = {"title": 160, "department": 120, "location": 120, "employment_type": 40}
+RANGES = {"min_experience": (0, 50), "salary_min": (0, 50000), "salary_max": (0, 50000), "threshold": (0, 100)}
+
+
 def _apply(job: JobPosting, b: dict):
-    for f in ("title", "department", "location", "employment_type", "description", "requirements", "status"):
+    """Validated assignment — bad input raises a 400 via qfloat/abort instead of a 500 (review minor)."""
+    from flask import abort
+    for f, n in SIZES.items():
         if f in b and b[f] is not None:
-            setattr(job, f, str(b[f]).strip())
-    for f in ("min_experience", "salary_min", "salary_max", "threshold"):
+            setattr(job, f, str(b[f]).strip()[:n])
+    for f in ("description", "requirements"):
+        if f in b and b[f] is not None:
+            setattr(job, f, str(b[f])[:8000])
+    if "status" in b and b["status"] is not None:
+        if b["status"] not in ("draft", "open", "closed"):
+            abort(400, description="Status must be draft, open or closed")
+        job.status = b["status"]
+    for f, (lo, hi) in RANGES.items():
         if f in b:
-            setattr(job, f, float(b[f]) if b[f] not in (None, "") else None)
-    if "education_level" in b and b["education_level"] in EDU_LEVELS:
+            val = qfloat(f, None, b, lo, hi)
+            if f == "threshold" and val is None:
+                val = 75.0
+            setattr(job, f, val)
+    if job.salary_min and job.salary_max and job.salary_min > job.salary_max:
+        abort(400, description="Minimum salary cannot exceed maximum salary")
+    if "education_level" in b:
+        if b["education_level"] not in EDU_LEVELS:
+            abort(400, description="Invalid education level")
         job.education_level = b["education_level"]
 
 
@@ -146,13 +166,23 @@ def lock_rubric(jid):
 @roles(*MANAGERS)
 def delete_job(jid):
     job = get_or_404(JobPosting, jid)
-    if job.applications and request.args.get("force") != "1":
+    force = request.args.get("force") == "1"
+    if force and current_user.role != "admin":
+        # same rule as delete_application: only a System Admin may destroy finalized/immutable evaluations
+        return err("Only a System Admin can permanently delete a requisition with applications", 403)
+    if job.applications and not force:
         job.status = "closed"
         db.session.commit()
         audit("job.closed", "job", job.job_id, current_user.user_id)
         return jsonify(job=job.to_dict(), closed=True)
-    audit("job.deleted", "job", job.job_id, current_user.user_id, code=job.code, commit=False)
+    from ..services.storage import delete_file
+    only_here = [a.candidate for a in job.applications if a.candidate and len(a.candidate.applications) == 1]
+    audit("job.deleted", "job", job.job_id, current_user.user_id, code=job.code, commit=False,
+          erased_candidates=len(only_here))
     db.session.delete(job)
+    for c in only_here:  # people who exist only in this requisition: remove record + files (no orphans)
+        delete_file(c.resume_path, c.storage_object)
+        db.session.delete(c)
     db.session.commit()
     return jsonify(deleted=True)
 
@@ -162,11 +192,8 @@ def delete_job(jid):
 def rescore(jid):
     """Re-run the LLM evaluation for the whole batch (e.g. after a rubric change)."""
     job = get_or_404(JobPosting, jid)
-    ids = [a.application_id for a in job.applications if not a.finalized and a.status != "processing"]
-    for a in job.applications:
-        if a.application_id in ids:
-            a.status, a.stage_note = "processing", "Queued for re-scoring"
-    db.session.commit()
+    # claim() parks human stages in hold_status and skips anything already processing (findings C1, I6)
+    ids = claim_many(list(job.applications), "Queued for re-scoring")
     audit("job.rescore", "job", job.job_id, current_user.user_id, count=len(ids))
     submit(ids)
     return jsonify(queued=len(ids), skipped_finalized=sum(1 for a in job.applications if a.finalized))

@@ -48,7 +48,7 @@ PROFILE_SCHEMA = {
             "required": ["name", "proficiency"]}},
         "certifications": {"type": "array", "items": {"type": "string"}},
         "languages": {"type": "array", "items": {"type": "string"}},
-        "expected_salary_bhd": {"type": ["number", "null"]},
+        "expected_salary_bhd": {"type": "number"},  # 0 = not stated (union types are not portable across Ollama versions)
         "summary": {"type": "string"},
     },
     "required": ["name", "current_title", "years_experience", "highest_education_level", "skills", "summary"],
@@ -158,7 +158,6 @@ class LLMUnavailable(Exception):
 class OllamaClient:
     def __init__(self, url: str, model: str, timeout: int = 180, temperature: float = 0.2):
         self.url, self.model, self.timeout, self.temperature = url, model, timeout, temperature
-        self.last_usage: dict = {}
 
     def status(self) -> dict:
         try:
@@ -172,7 +171,8 @@ class OllamaClient:
             return {"reachable": False, "model": self.model, "model_available": False, "models": [],
                     "error": exc.__class__.__name__}
 
-    def chat_json(self, user_prompt: str, schema: dict) -> dict:
+    def chat_json(self, user_prompt: str, schema: dict) -> tuple[dict, dict]:
+        """Returns (parsed_json, usage). Usage is returned per call — the client is shared by worker threads."""
         payload = {
             "model": self.model, "stream": False, "format": schema,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}],
@@ -187,15 +187,14 @@ class OllamaClient:
         except requests.RequestException as exc:
             raise LLMUnavailable(str(exc)) from exc
         body = r.json()
-        self.last_usage = {"prompt_tokens": body.get("prompt_eval_count"),
-                           "output_tokens": body.get("eval_count")}
+        usage = {"prompt_tokens": body.get("prompt_eval_count"), "output_tokens": body.get("eval_count")}
         content = body.get("message", {}).get("content", "")
         try:
-            return json.loads(content)
+            return json.loads(content), usage
         except json.JSONDecodeError:
             m = re.search(r"\{.*\}", content, re.S)
             if m:
-                return json.loads(m.group())
+                return json.loads(m.group()), usage
             raise ValueError("LLM returned non-JSON output")
 
 
@@ -447,7 +446,7 @@ class LLMEngine:
             self.heuristic.name if self.fallback_enabled else "unavailable")
         return s
 
-    def _call(self, prompt: str, schema: dict):
+    def _call(self, prompt: str, schema: dict) -> tuple[dict, dict]:
         if time.time() < self._down_until:
             raise LLMUnavailable("circuit open")
         try:
@@ -465,12 +464,12 @@ class LLMEngine:
             "competencies inferred semantically (e.g. 'led migration to AWS' implies AWS, Leadership, "
             "System Architecture); proficiency is 0-100 based on depth of evidence; years_experience is total "
             "professional years; expected_salary_bhd is the monthly expected salary in Bahraini Dinar if stated, "
-            "else null.\n\nRESUME:\n" + redact(text)[:MAX_CHARS]
+            "else 0.\n\nRESUME:\n" + redact(text)[:MAX_CHARS]
         )
         try:
-            raw = self._call(prompt, PROFILE_SCHEMA)
+            raw, usage = self._call(prompt, PROFILE_SCHEMA)
             profile = self._validate_profile(raw, heur)
-            return EngineResult({**profile, **contacts}, self.model_label, self.ollama.last_usage)
+            return EngineResult({**profile, **contacts}, self.model_label, usage)
         except Exception as exc:  # noqa: BLE001
             if not self.fallback_enabled:
                 raise
@@ -497,8 +496,8 @@ class LLMEngine:
             "and 3 probing interview questions targeting the gaps.\n\nRESUME:\n" + redact(text)[:MAX_CHARS]
         )
         try:
-            raw = self._call(prompt, EVAL_SCHEMA)
-            return EngineResult(self._validate_eval(raw, heur, job), self.model_label, self.ollama.last_usage)
+            raw, usage = self._call(prompt, EVAL_SCHEMA)
+            return EngineResult(self._validate_eval(raw, heur, job), self.model_label, usage)
         except Exception as exc:  # noqa: BLE001
             if not self.fallback_enabled:
                 raise

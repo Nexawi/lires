@@ -139,6 +139,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((x) => [...x, { id, msg, tone }]);
     setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 4200);
   }, []);
+  useEffect(() => {
+    const h = (e: Event) => push(String((e as CustomEvent).detail), "err");
+    window.addEventListener("lires:error", h);
+    return () => window.removeEventListener("lires:error", h);
+  }, [push]);
   return (
     <ToastCtx.Provider value={push}>
       {children}

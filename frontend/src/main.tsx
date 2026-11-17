@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import "material-symbols/outlined.css";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
@@ -25,12 +25,18 @@ import StatusPage from "./pages/StatusPage";
 import UploadPage from "./pages/UploadPage";
 import UsersPage from "./pages/UsersPage";
 
-function Protected({ children, roles }: { children: React.ReactNode; roles?: Role[] }) {
+/** Authenticated layout — mounted once, so the Shell and active-batch state survive navigation. */
+function AppLayout() {
   const { user, loading } = useAuth();
   if (loading) return <Loading label="Restoring session…" />;
   if (!user) return <Navigate to="/login" replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to="/leaderboard" replace />;
-  return <BatchProvider><Shell>{children}</Shell></BatchProvider>;
+  return <BatchProvider><Shell><Outlet /></Shell></BatchProvider>;
+}
+
+function Protected({ children, roles }: { children: React.ReactNode; roles?: Role[] }) {
+  const { user } = useAuth();
+  if (roles && user && !roles.includes(user.role)) return <Navigate to="/leaderboard" replace />;
+  return <>{children}</>;
 }
 
 const M: Role[] = ["admin", "manager"];
@@ -44,6 +50,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<LoginPage />} />
             <Route path="/careers" element={<ApplyPage />} />
             <Route path="/careers/status" element={<StatusPage />} />
+            <Route element={<AppLayout />}>
             <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
             <Route path="/jobs" element={<Protected><JobsPage /></Protected>} />
             <Route path="/rubrics" element={<Protected roles={M}><RubricsPage /></Protected>} />
@@ -56,6 +63,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/reports/:id" element={<Protected><ReportDetailPage /></Protected>} />
             <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
             <Route path="/users" element={<Protected roles={M}><UsersPage /></Protected>} />
+            </Route>
             <Route path="*" element={<Navigate to="/analytics" replace />} />
           </Routes>
         </AuthProvider>

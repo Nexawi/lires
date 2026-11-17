@@ -26,15 +26,23 @@ export default function UploadPage() {
   const [recent, setRecent] = useState<Application[]>([]);
   const [error, setError] = useState("");
 
-  const loadRecent = () => api.get("/applications/recent").then((r) => setRecent(r.data.items));
+  const loadRecent = () => api.get("/applications/recent").then((r) => setRecent(r.data.items)).catch(() => {});
   useEffect(() => { loadRecent(); }, []);
+  // never upload into a closed requisition: if the active batch is closed, switch to the busiest open one
+  const openJobs = jobs.filter((j) => j.status !== "closed");
+  useEffect(() => {
+    if (job && job.status === "closed" && openJobs.length) setJobId(openJobs[0].job_id);
+  }, [job?.job_id, openJobs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [pollTick, setPollTick] = useState(0);
 
   // poll the pipeline while anything is in flight
   useEffect(() => {
     const pending = rows.filter((r) => ["received", "processing"].includes(r.status));
     if (!pending.length) return;
     const t = setTimeout(async () => {
-      const r = await api.get(`/applications/poll?ids=${rows.map((x) => x.application_id).join(",")}`);
+      let r;
+      try { r = await api.get(`/applications/poll?ids=${rows.map((x) => x.application_id).join(",")}`); }
+      catch { setPollTick((n) => n + 1); return; }  // transient network error → keep polling
       const byId = new Map<number, Row>(r.data.items.map((x: Row) => [x.application_id, x]));
       setRows((rs) => rs.map((x) => ({ ...x, ...(byId.get(x.application_id) || {}) })));
       if (r.data.items.every((x: Row) => !["received", "processing"].includes(x.status))) {
@@ -42,7 +50,7 @@ export default function UploadPage() {
       }
     }, 1500);
     return () => clearTimeout(t);
-  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, pollTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function addFiles(list: FileList | File[]) {
     const incoming = Array.from(list);
@@ -88,8 +96,9 @@ export default function UploadPage() {
         title="Resume Upload & Processing"
         chips={inFlight > 0 && <span className="pill bg-primary-container/20 text-primary"><Spinner className="text-sm" />{inFlight} in pipeline</span>}
         actions={<>
-          <select className="select w-auto" value={job?.job_id || ""} onChange={(e) => setJobId(Number(e.target.value))}>
-            {jobs.filter((j) => j.status !== "closed").map((j) => <option key={j.job_id} value={j.job_id}>{j.title} ({j.code})</option>)}
+          <select className="select w-auto" value={job?.status === "closed" ? "" : job?.job_id || ""} onChange={(e) => setJobId(Number(e.target.value))}>
+            {job?.status === "closed" && <option value="">Select an open requisition…</option>}
+            {openJobs.map((j) => <option key={j.job_id} value={j.job_id}>{j.title} ({j.code})</option>)}
           </select>
           <button className="btn-secondary" onClick={() => nav("/leaderboard")}><Icon n="leaderboard" />Open leaderboard</button>
         </>} />
@@ -129,7 +138,7 @@ export default function UploadPage() {
                 ))}
               </div>
               {progress !== null && <div className="bar-track"><div className="h-1.5 bg-primary rounded-full" style={{ width: `${progress}%` }} /></div>}
-              <button className="btn-primary self-end" onClick={upload} disabled={progress !== null || !job}>
+              <button className="btn-primary self-end" onClick={upload} disabled={progress !== null || !job || job.status === "closed"}>
                 {progress !== null ? <><Spinner className="text-white" />Uploading {progress}%</> : <><Icon n="rocket_launch" />Upload & evaluate {files.length} resume(s)</>}
               </button>
             </div>

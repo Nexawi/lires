@@ -6,3 +6,5 @@ __pycache__/
 backend/lires.db
 backend/uploads/
 .env
+backend/instance/
+frontend/tsconfig.tsbuildinfo

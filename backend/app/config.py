@@ -1,5 +1,6 @@
 """LIRES configuration — every value can be overridden with an environment variable."""
 import os
+import secrets
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,19 +21,52 @@ def _database_url() -> str:
     return url
 
 
+_PLACEHOLDERS = {"", "change-me", "change-me-to-a-long-random-string-at-least-32-chars"}
+
+
+def _secret() -> str:
+    """Never fall back to a key that is published in the repository (review finding I3).
+    Use SECRET_KEY when it is a real value; otherwise create a random key once and keep it in SECRET_FILE."""
+    env = os.getenv("SECRET_KEY", "").strip()
+    if env not in _PLACEHOLDERS and len(env) >= 32:
+        return env
+    path = Path(os.getenv("SECRET_FILE", BASE_DIR / "instance" / "secret.key"))
+    try:
+        if path.exists() and len(path.read_text().strip()) >= 32:
+            return path.read_text().strip()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        key = secrets.token_urlsafe(48)
+        path.write_text(key)
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        return key
+    except OSError:
+        return secrets.token_urlsafe(48)  # read-only FS: per-process key (tokens reset on restart)
+
+
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "lires-dev-secret-change-me-in-production-0123456789")
-    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", SECRET_KEY)
+    SECRET_KEY = _secret()
+    JWT_SECRET_KEY = SECRET_KEY
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv("JWT_HOURS", "12")))
 
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    if SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
+        # background workers + request threads write concurrently → wait for locks instead of failing
+        SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"timeout": 30}}
 
     UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
-    MAX_CONTENT_LENGTH = int(os.getenv("MAX_UPLOAD_MB", "200")) * 1024 * 1024
     MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "10"))
     MAX_BATCH_FILES = 50  # FR-01
+    # a full batch (50 × MAX_FILE_MB) plus multipart overhead must fit in one request
+    MAX_CONTENT_LENGTH = (MAX_BATCH_FILES * MAX_FILE_MB + 20) * 1024 * 1024
+
+    # Abuse protection for unauthenticated endpoints (per client IP, sliding window)
+    RATE_LIMIT_APPLY = (10, 600)   # 10 portal submissions / 10 min
+    RATE_LIMIT_LOGIN = (10, 300)   # 10 login attempts / 5 min per IP+email
     ALLOWED_EXTENSIONS = {"pdf", "docx"}
 
     # ---- LLM engine (Ollama) ----
@@ -65,6 +99,7 @@ class Config:
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
     ASYNC_PROCESSING = False
     OLLAMA_URL = "http://127.0.0.1:9"  # unreachable → heuristic fallback
     OLLAMA_TIMEOUT = 1

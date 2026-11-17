@@ -12,7 +12,7 @@ const PER = 15;
 const EXP = [{ v: "", label: "All tiers" }, { v: "0-3", label: "0–3 yrs (Junior)" }, { v: "3-5", label: "3–5 yrs (Mid)" }, { v: "5-8", label: "5–8 yrs (Senior)" }, { v: "8-50", label: "8+ yrs (Staff/Lead)" }];
 
 export default function LeaderboardPage() {
-  const { job } = useBatch();
+  const { job, jobs, loaded } = useBatch();
   const { can } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
@@ -48,7 +48,10 @@ export default function LeaderboardPage() {
   }, [job, sort, page, minScore, maxCar, exp, edu, status, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
-  useEffect(() => { setPage(1); }, [job?.job_id, minScore, maxCar, exp, edu, status, q]);
+  // filters or batch changed → back to page 1 (only when not already there, so it never double-fetches)
+  useEffect(() => { setPage((p) => (p === 1 ? p : 1)); }, [job?.job_id, minScore, maxCar, exp, edu, status, q]);
+  // switching batch must not keep the previous batch's candidate open in the drawer, or its selection
+  useEffect(() => { setDrawerId(null); setSelected([]); setData(null); }, [job?.job_id]);
 
   const items = data?.items || [];
   const stats = useMemo(() => {
@@ -75,7 +78,9 @@ export default function LeaderboardPage() {
     q && { k: "q", label: `"${q}"`, clear: () => { setQ(""); sp.delete("q"); setSp(sp); } },
   ].filter(Boolean) as { k: string; label: string; clear: () => void }[];
 
-  if (!job) return <Loading />;
+  if (!job) return jobs.length || !loaded ? <Loading /> : (
+    <div className="p-gutter"><div className="card"><Empty icon="work_off" title="No job postings yet"
+      hint="An HR Manager needs to create a requisition before candidates can be ranked." /></div></div>);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / PER));
 
   return (

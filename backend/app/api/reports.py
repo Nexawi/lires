@@ -4,8 +4,8 @@ from flask_jwt_extended import current_user
 
 from ..models import Application, Candidate, EvaluationReport
 from ..services.audit import audit
-from ..services.reports import render_report_pdf, report_csv, upsert_report
-from .common import ANY, err, get_or_404, roles
+from ..services.reports import download_headers, render_report_pdf, report_csv, upsert_report
+from .common import ANY, err, get_or_404, qint, roles
 
 bp = Blueprint("reports", __name__)
 
@@ -15,7 +15,7 @@ bp = Blueprint("reports", __name__)
 def list_reports():
     q = EvaluationReport.query.join(Application).join(Candidate)
     if request.args.get("job_id"):
-        q = q.filter(Application.job_id == int(request.args["job_id"]))
+        q = q.filter(Application.job_id == qint("job_id"))
     if request.args.get("q"):
         q = q.filter(Candidate.name.ilike(f"%{request.args['q']}%"))
     reps = q.order_by(Application.suitability_score.desc()).all()
@@ -58,8 +58,7 @@ def pdf(rid):
     rep = get_or_404(EvaluationReport, rid)
     audit("export.report_pdf", "report", rid, current_user.user_id)
     fname = f"LIRES_Report_{rep.application.candidate.name.replace(' ', '_')}_{rep.application.job.code}.pdf"
-    return Response(render_report_pdf(rep), mimetype="application/pdf",
-                    headers={"Content-Disposition": f"attachment; filename={fname}"})
+    return Response(render_report_pdf(rep), mimetype="application/pdf", headers=download_headers(fname))
 
 
 @bp.get("/reports/<int:rid>/csv")
@@ -68,7 +67,7 @@ def csv_export(rid):
     rep = get_or_404(EvaluationReport, rid)
     audit("export.report_csv", "report", rid, current_user.user_id)
     return Response(report_csv(rep), mimetype="text/csv",
-                    headers={"Content-Disposition": f"attachment; filename=LIRES_Report_{rid}.csv"})
+                    headers=download_headers(f"LIRES_Report_{rid}.csv"))
 
 
 @bp.get("/reports/<int:rid>/json")
@@ -78,5 +77,5 @@ def json_export(rid):
     audit("export.report_json", "report", rid, current_user.user_id)
     import json
     return Response(json.dumps(rep.to_dict(), indent=2, default=str), mimetype="application/json",
-                    headers={"Content-Disposition": f"attachment; filename=LIRES_Report_{rid}.json"})
+                    headers=download_headers(f"LIRES_Report_{rid}.json"))
 

@@ -1,19 +1,26 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, current_user
 
 from ..extensions import db
 from ..models import ROLES, User, utcnow
 from ..services.audit import audit
-from .common import ANY, MANAGERS, err, get_or_404, roles
+from .common import ANY, MANAGERS, client_ip, err, get_or_404, rate_limited, roles
 
 bp = Blueprint("auth", __name__)
+
+_DUMMY = User(name="-", email="-")
+_DUMMY.set_password("timing-equaliser-not-a-real-account")
 
 
 @bp.post("/auth/login")
 def login():
     body = request.get_json(silent=True) or {}
     email = (body.get("email") or "").strip().lower()
+    if rate_limited("login", f"{client_ip()}|{email}", current_app.config["RATE_LIMIT_LOGIN"]):
+        return err("Too many sign-in attempts. Wait a few minutes and try again.", 429)
     user = User.query.filter(db.func.lower(User.email) == email).first()
+    if user is None:
+        _DUMMY.check_password(body.get("password") or "")  # equal timing for unknown emails (no enumeration)
     if not user or not user.check_password(body.get("password") or ""):
         audit("auth.failed", "user", user.user_id if user else None, None, email=email)
         return err("Invalid email or password", 401)

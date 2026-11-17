@@ -346,6 +346,23 @@ def register_cli(app):
     def _samples():
         make_samples(Path(app.root_path).parent.parent / "samples")
 
+    @app.cli.command("bootstrap-admin")
+    def _bootstrap():
+        """Create the first admin from ADMIN_EMAIL / ADMIN_PASSWORD when the database has no users."""
+        import os
+        if User.query.count():
+            return
+        email, pw = os.getenv("ADMIN_EMAIL", "").strip().lower(), os.getenv("ADMIN_PASSWORD", "")
+        if not email or len(pw) < 10:
+            click.echo("No users yet: set ADMIN_EMAIL and ADMIN_PASSWORD (10+ chars) or SEED_DEMO=true.")
+            return
+        u = User(name=os.getenv("ADMIN_NAME", "System Administrator"), email=email, role="admin",
+                 title="System Administrator")
+        u.set_password(pw)
+        db.session.add(u)
+        db.session.commit()
+        click.echo(f"Admin {email} created")
+
     @app.cli.command("create-admin")
     @click.option("--name", prompt=True)
     @click.option("--email", prompt=True)

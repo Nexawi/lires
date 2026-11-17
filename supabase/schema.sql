@@ -55,6 +55,7 @@ create table if not exists candidates (
   expected_salary   double precision,           -- BHD / month
   resume_path       varchar(400),               -- local path or supabase://bucket/object
   resume_filename   varchar(255),
+  storage_object    varchar(400),               -- supabase://bucket/object copy (deleted on erasure)
   resume_text       text,
   parsed_data_json  jsonb default '{}'::jsonb,  -- LLM structured output
   verified          boolean default false,
@@ -73,6 +74,7 @@ create table if not exists applications (
   salary_source         varchar(20),            -- resume | market
   rank                  integer,
   status                varchar(20) not null default 'received',
+  hold_status           varchar(20),            -- human stage parked during re-evaluation
   stage_note            varchar(255),
   evaluation_json       jsonb default '{}'::jsonb,
   engine                varchar(60),
@@ -165,3 +167,7 @@ revoke update, delete on audit_logs from anon, authenticated;
 
 -- Storage bucket for resumes (private). Create once:
 -- insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false) on conflict do nothing;
+
+-- Upgrading a database created by v1:
+alter table applications add column if not exists hold_status varchar(20);
+alter table candidates   add column if not exists storage_object varchar(400);

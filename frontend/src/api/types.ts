@@ -61,7 +61,7 @@ export interface Application {
 }
 
 export interface ReportDoc {
-  report_id: number; application_id: number; content_hash: string; generated_at: string; generated_by_name: string;
+  report_id: number; application_id: number; content_hash: string; integrity_ok: boolean; generated_at: string; generated_by_name: string;
   finalized: boolean; application: Application;
   report: {
     header: Record<string, any>; scores: Record<string, any>; recommendation?: Evaluation["recommendation"];

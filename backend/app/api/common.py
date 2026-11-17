@@ -47,3 +47,65 @@ def get_or_404(model, pk):
         from flask import abort
         abort(404, description=f"{model.__name__} not found")
     return obj
+
+
+# ---------------- input parsing (bad input → 400, never 500) ----------------
+def qint(name: str, default=None, source=None):
+    from flask import abort, request
+    raw = (source if source is not None else request.args).get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        abort(400, description=f"'{name}' must be an integer")
+
+
+def qfloat(name: str, default=None, source=None, lo: float | None = None, hi: float | None = None):
+    from flask import abort, request
+    raw = (source if source is not None else request.args).get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        abort(400, description=f"'{name}' must be a number")
+    if (lo is not None and val < lo) or (hi is not None and val > hi):
+        abort(400, description=f"'{name}' must be between {lo:g} and {hi:g}")
+    return val
+
+
+def as_bool(v) -> bool:
+    if isinstance(v, str):
+        return v.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(v)
+
+
+# ---------------- in-process sliding-window rate limiter ----------------
+def rate_limited(bucket: str, key: str, limit: tuple[int, int]) -> bool:
+    """True when `key` exceeded `limit` = (max_hits, window_seconds). State lives on the app so tests are isolated.
+    Single-process by design (one gunicorn worker); use Flask-Limiter + Redis if you scale out."""
+    import threading
+    import time
+    from flask import current_app
+    store = current_app.extensions.setdefault("rate_limits", {"lock": threading.Lock(), "hits": {}})
+    max_hits, window = limit
+    now = time.time()
+    with store["lock"]:
+        hits = [t for t in store["hits"].get((bucket, key), []) if now - t < window]
+        if len(hits) >= max_hits:
+            store["hits"][(bucket, key)] = hits
+            return True
+        hits.append(now)
+        store["hits"][(bucket, key)] = hits
+        return False
+
+
+def client_ip() -> str:
+    import os
+    from flask import request
+    if os.getenv("TRUST_PROXY", "").lower() in {"1", "true"}:  # only behind a reverse proxy you control
+        fwd = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        if fwd:
+            return fwd
+    return request.remote_addr or "?"

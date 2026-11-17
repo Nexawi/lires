@@ -18,6 +18,14 @@ def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def cut(value, length):
+    """Truncate free text to a column's size so Postgres never raises DataError (SQLite silently ignores sizes)."""
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value[:length] if value else None
+
+
 def iso(dt):
     return dt.isoformat() + "Z" if dt else None
 
@@ -114,6 +122,7 @@ class Candidate(db.Model):
     expected_salary = db.Column(db.Float)  # BHD / month
     resume_path = db.Column(db.String(400))
     resume_filename = db.Column(db.String(255))
+    storage_object = db.Column(db.String(400))  # supabase://bucket/object when Supabase Storage is enabled
     resume_text = db.Column(db.Text)
     parsed_data_json = db.Column(JSONType, default=dict)
     verified = db.Column(db.Boolean, default=False)  # HR verified parsed profile
@@ -145,6 +154,13 @@ class Candidate(db.Model):
         return d
 
 
+def new_tracking_code() -> str:
+    return "LRS-" + secrets.token_hex(5).upper()  # 40 bits — collisions negligible at any realistic volume
+
+
+# Stages set by humans; the pipeline must never overwrite them (review finding C1)
+HUMAN_STAGES = ("shortlisted", "interview", "hold", "rejected", "hired")
+
 APPLICATION_STATUSES = (
     "received", "processing", "evaluated", "shortlisted", "interview", "hold", "rejected", "hired", "failed",
 )
@@ -161,6 +177,8 @@ class Application(db.Model):
     salary_source = db.Column(db.String(20))  # resume | market
     rank = db.Column(db.Integer)
     status = db.Column(db.String(20), default="received", nullable=False)
+    # human hiring stage parked while the pipeline re-evaluates, restored afterwards (never lose a decision)
+    hold_status = db.Column(db.String(20))
     stage_note = db.Column(db.String(255))
     evaluation_json = db.Column(JSONType, default=dict)
     engine = db.Column(db.String(60))
@@ -169,7 +187,7 @@ class Application(db.Model):
     notes = db.Column(db.Text)
     finalized = db.Column(db.Boolean, default=False)  # NFR-08 immutability
     source = db.Column(db.String(20), default="recruiter")  # recruiter | portal
-    tracking_code = db.Column(db.String(20), unique=True, default=lambda: "LRS-" + secrets.token_hex(3).upper())
+    tracking_code = db.Column(db.String(20), unique=True, default=lambda: new_tracking_code())
     uploaded_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     evaluated_at = db.Column(db.DateTime)
@@ -216,11 +234,22 @@ class EvaluationReport(db.Model):
     application = db.relationship("Application", back_populates="report")
     author = db.relationship("User")
 
+    @staticmethod
+    def compute_hash(data: dict) -> str:
+        import hashlib
+        import json
+        return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+
+    def verify_hash(self) -> bool:
+        """NFR-08: detect tampering with a stored (especially finalized) report."""
+        return bool(self.content_hash) and self.compute_hash(self.report_json or {}) == self.content_hash
+
     def to_dict(self):
         app = self.application
         return {
             "report_id": self.report_id, "application_id": self.application_id,
             "report": self.report_json or {}, "content_hash": self.content_hash,
+            "integrity_ok": self.verify_hash(),
             "generated_at": iso(self.generated_at), "generated_by": self.generated_by,
             "generated_by_name": self.author.name if self.author else "LIRES Pipeline",
             "finalized": app.finalized if app else False,
