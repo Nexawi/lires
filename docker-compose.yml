@@ -1,0 +1,31 @@
+# LIRES — full stack:  docker compose up --build   →  http://localhost:5000
+services:
+  api:
+    build: .
+    ports: ["5000:5000"]
+    env_file: [{ path: .env, required: false }]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      UPLOAD_DIR: /data/uploads
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/lires.db}
+    volumes: [lires-data:/data]
+    depends_on: [ollama]
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: [ollama-models:/root/.ollama]
+    # GPU (NVIDIA) — uncomment if available:
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+  # one-shot job that downloads the model the first time
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment: { OLLAMA_HOST: "ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_MODEL:-llama3.1:8b}"]
+    restart: "no"
+
+volumes:
+  lires-data:
+  ollama-models:

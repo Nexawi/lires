@@ -1,0 +1,229 @@
+"""MarketBenchmarkService + multi-level comparison (FR-06, FR-07, FR-08, Report §2.3.3).
+
+Three frames of reference:
+  • Local          – the candidate vs. the same job batch
+  • Organisational – the candidate vs. every evaluated application in the organisation's history
+  • Market         – salary & skill statistics from a third-party job-market API (RapidAPI JSearch),
+                     falling back to a bundled GCC reference dataset. Results are cached with
+                     `fetched_at` and calls are rate-limited (Domain requirement, §3.3.3).
+"""
+from __future__ import annotations
+
+import statistics
+import threading
+import time
+from datetime import timedelta
+
+import requests
+
+from ..extensions import db
+from ..models import Application, MarketBenchmark, utcnow
+
+REFERENCE_SOURCE = "LIRES GCC Reference Dataset 2026"
+
+# Monthly salaries in BHD (P25 / P50 / P75) by role family — Bahrain / GCC tech & business market.
+ROLE_SALARIES = [
+    (("principal", "staff", "head of", "director"), (2000, 2500, 3100)),
+    (("architect",), (1700, 2100, 2600)),
+    (("senior full stack", "senior software", "senior backend", "senior frontend", "senior platform"),
+     (1250, 1500, 1800)),
+    (("full stack", "software engineer", "backend", "frontend", "developer", "platform"), (850, 1100, 1350)),
+    (("data scientist", "machine learning", "ml engineer", "ai engineer"), (1300, 1650, 2000)),
+    (("data analyst", "business analyst", "bi "), (750, 950, 1200)),
+    (("devops", "cloud", "sre", "site reliability"), (1150, 1450, 1750)),
+    (("ui/ux", "product designer", "designer"), (700, 900, 1150)),
+    (("hr ", "talent", "recruit", "people"), (650, 850, 1100)),
+    (("accountant", "finance", "financial"), (700, 950, 1250)),
+    (("manager", "lead"), (1400, 1750, 2200)),
+    (("intern", "graduate", "junior", "trainee"), (400, 550, 700)),
+]
+DEFAULT_SALARY = (800, 1000, 1300)
+
+# Market-level proficiency (0–100) and prevalence (share of market profiles) per skill.
+SKILL_MARKET = {
+    "React": (74, 0.62), "TypeScript": (70, 0.55), "JavaScript": (76, 0.78), "HTML/CSS": (78, 0.80),
+    "Python": (76, 0.66), "Flask": (64, 0.28), "Django": (68, 0.34), "FastAPI": (60, 0.22),
+    "REST API Design": (75, 0.70), "GraphQL": (58, 0.18), "PostgreSQL": (71, 0.52), "Supabase": (55, 0.12),
+    "SQL": (74, 0.72), "Redis": (60, 0.30), "MongoDB": (62, 0.35), "SQLAlchemy/ORM": (64, 0.40),
+    "LLM Integration": (52, 0.21), "Machine Learning": (58, 0.27), "NLP": (55, 0.18),
+    "Docker": (78, 0.58), "Kubernetes": (66, 0.31), "AWS": (72, 0.49), "Azure": (66, 0.33),
+    "CI/CD": (74, 0.51), "Linux": (73, 0.60), "Git": (82, 0.88), "Testing/TDD": (65, 0.45),
+    "System Architecture": (75, 0.41), "Security": (63, 0.33), "Leadership": (68, 0.42),
+    "Communication": (72, 0.75), "Agile/Scrum": (73, 0.64), "Project Management": (66, 0.38),
+    "Pandas/NumPy": (66, 0.36), "Data Analysis": (70, 0.48), "Recruitment": (70, 0.20),
+    "UI/UX Design": (68, 0.22), "Java": (70, 0.40), "C#/.NET": (69, 0.38), "Go": (60, 0.12),
+}
+MARKET_MEDIAN_SUITABILITY = 72.0
+
+_api_lock = threading.Lock()
+_last_call = [0.0]
+MIN_INTERVAL_S = 1.2  # rate limit for third-party calls
+
+
+def _role_salary(title: str) -> tuple[float, float, float]:
+    t = f" {title.lower()} "
+    for keys, sal in ROLE_SALARIES:
+        if any(k in t for k in keys):
+            return sal
+    return DEFAULT_SALARY
+
+
+class MarketBenchmarkService:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.ttl = timedelta(days=cfg["BENCHMARK_CACHE_DAYS"])
+
+    # ---- class-diagram method: fetchFromAPI() ----
+    def fetch_from_api(self, job_title: str) -> dict | None:
+        key = self.cfg.get("RAPIDAPI_KEY")
+        if not key:
+            return None
+        with _api_lock:
+            wait = MIN_INTERVAL_S - (time.time() - _last_call[0])
+            if wait > 0:
+                time.sleep(wait)
+            _last_call[0] = time.time()
+        try:
+            r = requests.get(
+                f"https://{self.cfg['RAPIDAPI_HOST']}/estimated-salary",
+                params={"job_title": job_title, "location": "Bahrain", "location_type": "COUNTRY",
+                        "years_of_experience": "ALL"},
+                headers={"X-RapidAPI-Key": key, "X-RapidAPI-Host": self.cfg["RAPIDAPI_HOST"]}, timeout=12,
+            )
+            r.raise_for_status()
+            rows = r.json().get("data") or []
+            if not rows:
+                return None
+            d = rows[0]
+            factor = self._to_bhd_monthly(d.get("salary_currency", "USD"), d.get("salary_period", "YEAR"))
+            med = d.get("median_salary") or ((d.get("min_salary", 0) + d.get("max_salary", 0)) / 2)
+            return {"p25": round(d.get("min_salary", med * 0.8) * factor), "p50": round(med * factor),
+                    "p75": round(d.get("max_salary", med * 1.2) * factor),
+                    "source": f"RapidAPI JSearch ({d.get('publisher_name', 'aggregated')})"}
+        except Exception:  # noqa: BLE001 — any API failure falls back to the reference dataset
+            return None
+
+    def _to_bhd_monthly(self, currency: str, period: str) -> float:
+        rate = {"BHD": 1.0, "USD": self.cfg["USD_TO_BHD"], "SAR": 0.1003, "AED": 0.1024, "EUR": 0.41,
+                "GBP": 0.48}.get((currency or "USD").upper(), self.cfg["USD_TO_BHD"])
+        per = {"YEAR": 1 / 12, "MONTH": 1.0, "WEEK": 4.33, "HOUR": 173.0}.get((period or "YEAR").upper(), 1 / 12)
+        return rate * per
+
+    def role_benchmark(self, job_title: str) -> MarketBenchmark:
+        row = (MarketBenchmark.query.filter_by(job_title=job_title, skill_name=None)
+               .order_by(MarketBenchmark.fetched_at.desc()).first())
+        if row and utcnow() - row.fetched_at < self.ttl:
+            return row
+        api = self.fetch_from_api(job_title)
+        p25, p50, p75 = (api["p25"], api["p50"], api["p75"]) if api else _role_salary(job_title)
+        if row is None:
+            row = MarketBenchmark(job_title=job_title, skill_name=None)
+            db.session.add(row)
+        row.avg_salary, row.p25_salary, row.p75_salary = p50, p25, p75
+        row.market_avg_score = MARKET_MEDIAN_SUITABILITY
+        row.source_api = api["source"] if api else REFERENCE_SOURCE
+        row.fetched_at = utcnow()
+        db.session.commit()
+        return row
+
+    def skill_benchmarks(self, job_title: str, skills: list[str]) -> dict[str, MarketBenchmark]:
+        out = {}
+        existing = {b.skill_name: b for b in MarketBenchmark.query.filter(
+            MarketBenchmark.job_title == job_title, MarketBenchmark.skill_name.in_(skills)).all()}
+        for s in skills:
+            row = existing.get(s)
+            if row is None or utcnow() - row.fetched_at >= self.ttl:
+                score, prev = SKILL_MARKET.get(s, (62, 0.25))
+                if row is None:
+                    row = MarketBenchmark(job_title=job_title, skill_name=s)
+                    db.session.add(row)
+                row.market_avg_score, row.prevalence = score, prev
+                row.source_api, row.fetched_at = REFERENCE_SOURCE, utcnow()
+            out[s] = row
+        db.session.commit()
+        return out
+
+    # ---- class-diagram method: refreshData() ----
+    def refresh_data(self, job_titles: list[str]) -> int:
+        MarketBenchmark.query.filter(MarketBenchmark.job_title.in_(job_titles)).delete(synchronize_session=False)
+        db.session.commit()
+        for t in job_titles:
+            self.role_benchmark(t)
+        return len(job_titles)
+
+    def market_salary(self, job_title: str) -> float:
+        return float(self.role_benchmark(job_title).avg_salary)
+
+
+def _percentile(value: float, population: list[float]) -> float:
+    if not population:
+        return 100.0
+    below = sum(1 for p in population if p < value)
+    equal = sum(1 for p in population if p == value)
+    return round(100.0 * (below + 0.5 * equal) / len(population), 1)
+
+
+def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
+    """Local / organisational / market benchmark block for one application."""
+    job = app.job
+    score = app.suitability_score or 0
+    batch = [a.suitability_score for a in job.applications if a.suitability_score is not None]
+    org = [s for (s,) in db.session.query(Application.suitability_score)
+           .filter(Application.suitability_score.isnot(None)).all()]
+    org_hist = [a for a in Application.query.filter(Application.suitability_score.isnot(None),
+                                                    Application.job_id != job.job_id).all()]
+    batch_car = [a.cost_to_ability_ratio for a in job.applications if a.cost_to_ability_ratio]
+    role = svc.role_benchmark(job.title)
+    market_car = round(role.avg_salary / MARKET_MEDIAN_SUITABILITY, 2) if role.avg_salary else None
+
+    # criterion-level comparison vs batch average
+    crit_batch: dict[str, list[float]] = {}
+    for a in job.applications:
+        for c in (a.evaluation_json or {}).get("criteria", []):
+            crit_batch.setdefault(c["name"], []).append(c["score"])
+    crit_rows = []
+    for c in (app.evaluation_json or {}).get("criteria", []):
+        vals = crit_batch.get(c["name"], [])
+        crit_rows.append({"name": c["name"], "score": c["score"],
+                          "batch_avg": round(statistics.mean(vals), 1) if vals else None})
+
+    skills = [s.skill_name for s in app.candidate.skills]
+    sb = svc.skill_benchmarks(job.title, skills) if skills else {}
+    skill_rows = []
+    for s in sorted(app.candidate.skills, key=lambda s: -(s.proficiency_level or 0))[:12]:
+        m = sb.get(s.skill_name)
+        skill_rows.append({"skill": s.skill_name, "candidate": s.proficiency_level,
+                           "market": m.market_avg_score if m else None,
+                           "delta": round((s.proficiency_level or 0) - (m.market_avg_score or 0), 1) if m else None,
+                           "prevalence": m.prevalence if m else None})
+
+    other_apps = [a for a in app.candidate.applications if a.application_id != app.application_id]
+    return {
+        "local": {
+            "rank": app.rank, "batch_size": len(batch), "percentile": _percentile(score, batch),
+            "batch_avg": round(statistics.mean(batch), 1) if batch else None,
+            "batch_median": round(statistics.median(batch), 1) if batch else None,
+            "batch_top": round(max(batch), 1) if batch else None,
+            "batch_avg_car": round(statistics.mean(batch_car), 2) if batch_car else None,
+            "criteria": crit_rows,
+        },
+        "organizational": {
+            "population": len(org), "percentile": _percentile(score, org),
+            "org_avg": round(statistics.mean(org), 1) if org else None,
+            "historical_avg": round(statistics.mean([a.suitability_score for a in org_hist]), 1) if org_hist else None,
+            "historical_count": len(org_hist),
+            "other_applications": [{"job_title": a.job.title, "job_code": a.job.code,
+                                    "score": a.suitability_score, "rank": a.rank, "status": a.status}
+                                   for a in other_apps],
+        },
+        "market": {
+            "source": role.source_api, "fetched_at": role.fetched_at.isoformat() + "Z",
+            "salary_p25": role.p25_salary, "salary_p50": role.avg_salary, "salary_p75": role.p75_salary,
+            "median_suitability": role.market_avg_score,
+            "salary_delta_pct": round(100 * ((app.salary_used or 0) - role.avg_salary) / role.avg_salary, 1)
+            if app.salary_used and role.avg_salary else None,
+            "market_car": market_car,
+            "score_delta": round(score - (role.market_avg_score or 0), 1),
+            "skills": skill_rows,
+        },
+    }
