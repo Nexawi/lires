@@ -30,7 +30,34 @@ def iso(dt):
     return dt.isoformat() + "Z" if dt else None
 
 
-ROLES = ("admin", "manager", "recruiter")
+ROLES = ("admin", "manager", "recruiter", "candidate")
+STAFF_ROLES = ("manager", "recruiter")
+COMPANY_STATUSES = ("pending", "approved", "suspended")
+
+
+class Company(db.Model):
+    """A hiring organisation on the platform (v2 multi-company tenancy)."""
+    __tablename__ = "companies"
+    company_id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(160), nullable=False, unique=True)
+    industry = db.Column(db.String(120))
+    website = db.Column(db.String(255))
+    location = db.Column(db.String(120))
+    size = db.Column(db.String(40))
+    description = db.Column(db.Text)
+    logo_url = db.Column(db.String(400))
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    approved_at = db.Column(db.DateTime)
+    approved_by = db.Column(db.Integer, db.ForeignKey("users.user_id", use_alter=True, name="fk_company_approver"))
+
+    def brief(self):
+        return {"company_id": self.company_id, "name": self.name, "status": self.status}
+
+    def to_dict(self):
+        return {**self.brief(), "industry": self.industry, "website": self.website, "location": self.location,
+                "size": self.size, "description": self.description, "logo_url": self.logo_url,
+                "created_at": iso(self.created_at), "approved_at": iso(self.approved_at)}
 
 
 class User(db.Model):
@@ -45,6 +72,16 @@ class User(db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     last_login = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    company_id = db.Column(db.Integer, db.ForeignKey("companies.company_id"), index=True)
+    email_verified = db.Column(db.Boolean, default=False, nullable=False)
+    phone = db.Column(db.String(60))
+    notify_email = db.Column(db.Boolean, default=True, nullable=False)
+
+    company = db.relationship("Company", foreign_keys=[company_id])
+
+    @property
+    def is_staff(self) -> bool:
+        return self.role in STAFF_ROLES
 
     def set_password(self, raw: str):
         self.password_hash = generate_password_hash(raw)
@@ -57,6 +94,8 @@ class User(db.Model):
             "user_id": self.user_id, "name": self.name, "email": self.email, "role": self.role,
             "title": self.title, "department": self.department, "is_active": self.is_active,
             "last_login": iso(self.last_login), "created_at": iso(self.created_at),
+            "company_id": self.company_id, "company": self.company.brief() if self.company else None,
+            "email_verified": self.email_verified, "phone": self.phone, "notify_email": self.notify_email,
         }
 
 
@@ -82,8 +121,10 @@ class JobPosting(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+    company_id = db.Column(db.Integer, db.ForeignKey("companies.company_id"), index=True)
 
     creator = db.relationship("User")
+    company = db.relationship("Company")
     applications = db.relationship("Application", back_populates="job", cascade="all, delete-orphan")
 
     def to_dict(self, stats: bool = True):
@@ -97,9 +138,10 @@ class JobPosting(db.Model):
             "rubric_locked": self.rubric_locked, "created_by": self.created_by,
             "created_by_name": self.creator.name if self.creator else None,
             "created_at": iso(self.created_at), "updated_at": iso(self.updated_at),
+            "company_id": self.company_id, "company_name": self.company.name if self.company else None,
         }
         if stats:
-            apps = self.applications
+            apps = [a for a in self.applications if a.status != "withdrawn"]
             scored = [a.suitability_score for a in apps if a.suitability_score is not None]
             d["applicant_count"] = len(apps)
             d["evaluated_count"] = len(scored)
@@ -128,7 +170,16 @@ class Candidate(db.Model):
     verified = db.Column(db.Boolean, default=False)  # HR verified parsed profile
     consent = db.Column(db.Boolean, default=True)  # PDPL / GDPR consent
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    # v2: a registered candidate owns exactly one profile (user_id); a CV uploaded by a company's recruiter
+    # is a company-private record (company_id). Exactly one of the two is set.
+    user_id = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="CASCADE"), unique=True)
+    company_id = db.Column(db.Integer, db.ForeignKey("companies.company_id"), index=True)
+    cv_version = db.Column(db.Integer, default=0, nullable=False)
+    parse_cv_version = db.Column(db.Integer)  # CV version the parsed profile was produced from (None = unparsed)
+    cv_uploaded_at = db.Column(db.DateTime)
+    parsed_at = db.Column(db.DateTime)
 
+    user = db.relationship("User")
     skills = db.relationship("SkillProfile", back_populates="candidate", cascade="all, delete-orphan")
     applications = db.relationship("Application", back_populates="candidate", cascade="all, delete-orphan")
 
@@ -145,7 +196,8 @@ class Candidate(db.Model):
             "expected_salary": self.expected_salary, "resume_filename": self.resume_filename,
             "file_type": (self.resume_filename or "").rsplit(".", 1)[-1].upper() if self.resume_filename else None,
             "verified": self.verified, "consent": self.consent, "initials": self.initials,
-            "created_at": iso(self.created_at),
+            "created_at": iso(self.created_at), "registered": self.user_id is not None,
+            "cv_version": self.cv_version,
             "skills": [s.to_dict() for s in sorted(self.skills, key=lambda s: -(s.proficiency_level or 0))],
         }
         if full:
@@ -159,10 +211,11 @@ def new_tracking_code() -> str:
 
 
 # Stages set by humans; the pipeline must never overwrite them (review finding C1)
-HUMAN_STAGES = ("shortlisted", "interview", "hold", "rejected", "hired")
+HUMAN_STAGES = ("shortlisted", "interview", "hold", "rejected", "hired", "withdrawn")
 
 APPLICATION_STATUSES = (
     "received", "processing", "evaluated", "shortlisted", "interview", "hold", "rejected", "hired", "failed",
+    "withdrawn",
 )
 
 
@@ -191,6 +244,7 @@ class Application(db.Model):
     uploaded_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     evaluated_at = db.Column(db.DateTime)
+    cv_version = db.Column(db.Integer)  # candidate CV version this score was computed from
 
     __table_args__ = (db.UniqueConstraint("candidate_id", "job_id", name="uq_candidate_job"),)
 
@@ -199,6 +253,10 @@ class Application(db.Model):
     report = db.relationship("EvaluationReport", back_populates="application", uselist=False,
                              cascade="all, delete-orphan")
     uploader = db.relationship("User")
+    events = db.relationship("ApplicationEvent", back_populates="application", cascade="all, delete-orphan",
+                             order_by="ApplicationEvent.event_id")
+    interviews = db.relationship("Interview", back_populates="application", cascade="all, delete-orphan",
+                                 order_by="Interview.interview_id")
 
     def to_dict(self, with_candidate: bool = True, with_eval: bool = True):
         d = {
@@ -213,6 +271,7 @@ class Application(db.Model):
             "submitted_at": iso(self.submitted_at), "evaluated_at": iso(self.evaluated_at),
             "has_report": self.report is not None,
             "report_id": self.report.report_id if self.report else None,
+            "cv_version": self.cv_version, "company_id": self.job.company_id if self.job else None,
         }
         if with_eval:
             d["evaluation"] = self.evaluation_json or {}
@@ -304,6 +363,7 @@ class AuditLog(db.Model):
     entity_id = db.Column(db.Integer)
     details = db.Column(JSONType, default=dict)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey("companies.company_id", ondelete="SET NULL"), index=True)
 
     user = db.relationship("User")
 
@@ -319,3 +379,104 @@ class SystemSetting(db.Model):
     key = db.Column(db.String(60), primary_key=True)
     value = db.Column(JSONType)
     updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+
+class ApplicationEvent(db.Model):
+    """Timeline of an application's stages, shown to the candidate (v2)."""
+    __tablename__ = "application_events"
+    event_id = db.Column(db.Integer, primary_key=True)
+    application_id = db.Column(db.Integer, db.ForeignKey("applications.application_id", ondelete="CASCADE"),
+                               nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False)
+    label = db.Column(db.String(120))
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    application = db.relationship("Application", back_populates="events")
+
+    def to_dict(self):
+        return {"status": self.status, "label": self.label, "at": iso(self.created_at)}
+
+
+class Notification(db.Model):
+    __tablename__ = "notifications"
+    notification_id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    type = db.Column(db.String(40), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    body = db.Column(db.Text)
+    link = db.Column(db.String(255))
+    read_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+
+    def to_dict(self):
+        return {"notification_id": self.notification_id, "type": self.type, "title": self.title,
+                "body": self.body, "link": self.link, "read": self.read_at is not None,
+                "created_at": iso(self.created_at)}
+
+
+EMAIL_STATUSES = ("queued", "sent", "failed", "logged")
+
+
+class EmailOutbox(db.Model):
+    """Every email LIRES sends (or would send without SMTP) — the demo's proof of delivery."""
+    __tablename__ = "email_outbox"
+    email_id = db.Column(db.Integer, primary_key=True)
+    to_email = db.Column(db.String(160), nullable=False, index=True)
+    to_user_id = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="SET NULL"))
+    subject = db.Column(db.String(255), nullable=False)
+    body_text = db.Column(db.Text, nullable=False)
+    body_html = db.Column(db.Text)
+    ics = db.Column(db.Text)
+    status = db.Column(db.String(20), nullable=False, default="queued")
+    error = db.Column(db.String(200))
+    related_entity = db.Column(db.String(40))
+    related_id = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+    sent_at = db.Column(db.DateTime)
+
+    def to_dict(self):
+        return {"email_id": self.email_id, "to_email": self.to_email, "subject": self.subject,
+                "body_text": self.body_text, "has_ics": bool(self.ics), "status": self.status,
+                "error": self.error, "related_entity": self.related_entity, "related_id": self.related_id,
+                "created_at": iso(self.created_at), "sent_at": iso(self.sent_at)}
+
+
+INTERVIEW_MODES = ("onsite", "online", "phone")
+INTERVIEW_STATUSES = ("scheduled", "confirmed", "reschedule_requested", "cancelled", "completed")
+ACTIVE_INTERVIEW = ("scheduled", "confirmed", "reschedule_requested")
+
+
+class Interview(db.Model):
+    __tablename__ = "interviews"
+    interview_id = db.Column(db.Integer, primary_key=True)
+    application_id = db.Column(db.Integer, db.ForeignKey("applications.application_id", ondelete="CASCADE"),
+                               nullable=False, index=True)
+    scheduled_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+    duration_min = db.Column(db.Integer, default=45, nullable=False)
+    mode = db.Column(db.String(20), nullable=False, default="onsite")
+    location = db.Column(db.String(255))
+    meeting_link = db.Column(db.String(400))
+    interviewers = db.Column(db.String(255))
+    notes_to_candidate = db.Column(db.Text)
+    status = db.Column(db.String(30), nullable=False, default="scheduled")
+    candidate_response = db.Column(db.Text)
+    sequence = db.Column(db.Integer, default=0, nullable=False)  # iCalendar SEQUENCE for updates
+    created_by = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    application = db.relationship("Application", back_populates="interviews")
+
+    def to_dict(self, staff: bool = True):
+        d = {"interview_id": self.interview_id, "application_id": self.application_id,
+             "scheduled_at": iso(self.scheduled_at), "duration_min": self.duration_min, "mode": self.mode,
+             "location": self.location, "meeting_link": self.meeting_link, "interviewers": self.interviewers,
+             "notes_to_candidate": self.notes_to_candidate, "status": self.status,
+             "candidate_response": self.candidate_response, "updated_at": iso(self.updated_at)}
+        if staff and self.application:
+            d["candidate_name"] = self.application.candidate.name
+            d["candidate_registered"] = self.application.candidate.user_id is not None
+            d["job_title"] = self.application.job.title
+            d["job_code"] = self.application.job.code
+        return d

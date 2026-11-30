@@ -8,3 +8,4 @@ backend/uploads/
 .env
 backend/instance/
 frontend/tsconfig.tsbuildinfo
+.superpowers/

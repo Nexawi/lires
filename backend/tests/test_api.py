@@ -4,35 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from app import create_app
-from app.config import TestConfig
-from app.extensions import db
+from tests.conftest import token
+
 from app.seed import seed_all, resume_text, write_pdf, write_docx, SAMPLES
 from app.services.llm_engine import LLMEngine
-
-
-@pytest.fixture(scope="module")
-def client(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("uploads")
-
-    class Cfg(TestConfig):
-        UPLOAD_DIR = tmp
-
-    app = create_app(Cfg)
-    with app.app_context():
-        seed_all(app)
-    c = app.test_client()
-    c.app = app
-    c.tmp = tmp
-    yield c
-    with app.app_context():
-        db.drop_all()
-
-
-def token(client, email, pw="Lires@2026"):
-    r = client.post("/api/auth/login", json={"email": email, "password": pw})
-    assert r.status_code == 200, r.json
-    return {"Authorization": f"Bearer {r.json['access_token']}"}
 
 
 def test_cost_to_ability_formula():

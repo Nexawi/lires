@@ -9,21 +9,54 @@ All candidates are fictional; resumes are synthetic (Report §1.6: artificial da
 from __future__ import annotations
 
 import random
+from datetime import timedelta
 from pathlib import Path
 
 import click
 
 from .extensions import db
-from .models import Application, Candidate, JobPosting, User
+from .models import Application, Candidate, Company, Interview, JobPosting, User, utcnow
 
 PASSWORD = "Lires@2026"
 
-USERS = [
-    ("System Administrator", "admin@lires.bh", "admin", "Platform Administrator", "IT"),
-    ("Dr. Noura Al-Doseri", "manager@lires.bh", "manager", "Head of Talent Acquisition", "Human Resources"),
-    ("Reem Al-Khalifa", "recruiter@lires.bh", "recruiter", "HR Recruiter", "Human Resources"),
-    ("Hussain Al-Aali", "h.aali@lires.bh", "recruiter", "Technical Recruiter", "Human Resources"),
+COMPANIES = [
+    dict(key="gt", name="Gulf Tech Solutions", industry="Information Technology", location="Manama, Bahrain",
+         size="201-500", website="https://gulftech.example.bh", status="approved",
+         description="Software and AI products for GCC enterprises."),
+    dict(key="fs", name="Bahrain FinServe", industry="Financial Services", location="Seef, Bahrain",
+         size="51-200", website="https://finserve.example.bh", status="approved",
+         description="Digital payments and analytics for regional banks."),
+    dict(key="ps", name="Pending Startup W.L.L.", industry="E-commerce", location="Muharraq, Bahrain",
+         size="1-10", status="pending", description="Early-stage marketplace awaiting platform approval."),
 ]
+
+# (name, email, role, title, department, company key | None)
+USERS = [
+    ("System Administrator", "admin@lires.bh", "admin", "Platform Administrator", "IT", None),
+    ("Dr. Noura Al-Doseri", "manager@lires.bh", "manager", "Head of Talent Acquisition", "Human Resources", "gt"),
+    ("Reem Al-Khalifa", "recruiter@lires.bh", "recruiter", "HR Recruiter", "Human Resources", "gt"),
+    ("Hussain Al-Aali", "h.aali@lires.bh", "recruiter", "Technical Recruiter", "Human Resources", "gt"),
+    ("Maryam Al-Qassab", "manager@finserve.bh", "manager", "HR Manager", "Human Resources", "fs"),
+    ("Yaqoob Al-Shaikh", "owner@pendingstartup.bh", "manager", "Founder", "Management", "ps"),
+]
+
+# Registered candidate accounts: (name, email, phone, title, years, edu, salary, skills-lines, applies-to codes)
+CANDIDATE_ACCOUNTS = [
+    ("Yousef Al-Mansoori", "candidate@lires.bh", "+973 3300 1122", "Full Stack Developer", 6,
+     "B.Sc. Computer Science, University of Bahrain", 1300,
+     ["React, TypeScript and JavaScript single-page apps", "Python Flask REST API design; SQLAlchemy ORM",
+      "PostgreSQL and SQL data modelling; Power BI dashboards", "Docker, AWS, CI/CD; led a team of 3"],
+     ["CSC-2026-ENG", "BIA-2026-002", "FIN-2026-DA1"]),
+    ("Fatima Ali", "candidate2@lires.bh", "+973 3300 3344", "Data Analyst", 3,
+     "B.Sc. Information Systems, AUBH", 900,
+     ["SQL and PostgreSQL queries", "Python and Pandas analysis", "Power BI and Tableau dashboards",
+      "Stakeholder communication"], []),
+]
+
+FINSERVE_JOB = dict(code="FIN-2026-DA1", title="Data Analyst", department="Analytics", location="Seef, Bahrain",
+                    description="Analyse payments data and build dashboards for bank partners.",
+                    requirements="2+ years analytics; SQL; Python/Pandas; Power BI or Tableau.",
+                    min_experience=2, education_level="bachelor", salary_min=750, salary_max=1100, threshold=70)
 
 JOBS = [
     dict(code="CSC-2026-ENG", title="Senior Full Stack Engineer", department="Engineering",
@@ -240,8 +273,15 @@ def write_docx(text: str, path: Path):
     d.save(str(path))
 
 
-def seed_all(app, reset: bool = False):
+def _process(app_row, final_status=None):
     from .services.pipeline import process_application
+    process_application(app_row.application_id)
+    if final_status:
+        app_row.status = final_status
+    db.session.commit()
+
+
+def seed_all(app, reset: bool = False):
     random.seed(2026)
     if reset:
         db.drop_all()
@@ -249,31 +289,52 @@ def seed_all(app, reset: bool = False):
     if User.query.count():
         click.echo("Database already seeded (use --reset to rebuild).")
         return
+    companies = {}
+    for spec in COMPANIES:
+        spec = dict(spec)
+        key = spec.pop("key")
+        c = Company(**spec, approved_at=utcnow() if spec["status"] == "approved" else None)
+        db.session.add(c)
+        companies[key] = c
+    db.session.flush()
+
     users = {}
-    for name, email, role, title, dept in USERS:
-        u = User(name=name, email=email, role=role, title=title, department=dept)
+    for name, email, role, title, dept, ckey in USERS:
+        u = User(name=name, email=email, role=role, title=title, department=dept, email_verified=True,
+                 company_id=companies[ckey].company_id if ckey else None)
         u.set_password(PASSWORD)
         db.session.add(u)
-        users[role] = users.get(role) or u
+        users[email] = u
     db.session.commit()
+    gt, fs = companies["gt"], companies["fs"]
+    gt_manager, gt_recruiter, fs_manager = users["manager@lires.bh"], users["recruiter@lires.bh"], users["manager@finserve.bh"]
 
     jobs = {}
     for j in JOBS:
         spec = dict(j)
         criteria = spec.pop("criteria")
-        job = JobPosting(**spec, criteria_json=criteria, created_by=users["manager"].user_id, status="open",
-                         rubric_locked=spec["code"] == "CSC-2026-ENG")
+        job = JobPosting(**spec, criteria_json=criteria, created_by=gt_manager.user_id, status="open",
+                         rubric_locked=spec["code"] == "CSC-2026-ENG", company_id=gt.company_id)
         db.session.add(job)
         jobs[j["code"]] = job
+    bi_criteria = next(j["criteria"] for j in JOBS if j["code"] == "BIA-2026-002")
+    jobs[FINSERVE_JOB["code"]] = JobPosting(**FINSERVE_JOB, criteria_json=bi_criteria, created_by=fs_manager.user_id,
+                                            status="open", company_id=fs.company_id)
+    db.session.add(jobs[FINSERVE_JOB["code"]])
+    db.session.add(JobPosting(code="PSW-2026-001", title="Operations Associate", department="Operations",
+                              description="Help run our marketplace operations.", criteria_json=bi_criteria,
+                              created_by=users["owner@pendingstartup.bh"].user_id, status="draft",
+                              company_id=companies["ps"].company_id))
     db.session.commit()
 
-    # Seeding uses the deterministic engine so it is fast and reproducible; live uploads use Ollama.
+    # Seeding uses the deterministic engine so it is fast and reproducible; live uploads use the LLM.
     engine = app.extensions["lires"]["engine"]
     engine._down_until = float("inf")
     prev_fallback, engine.fallback_enabled = engine.fallback_enabled, True
     upload_dir = Path(app.config["UPLOAD_DIR"])
     upload_dir.mkdir(parents=True, exist_ok=True)
     try:
+        # company-uploaded CVs (v1 behaviour): Gulf Tech's 3 jobs, and FinServe's own applicants
         for idx, spec in enumerate(C):
             text = resume_text(spec)
             ext = "docx" if idx % 4 == 1 else "pdf"
@@ -283,17 +344,63 @@ def seed_all(app, reset: bool = False):
             cand = None
             for code in spec[7]:
                 if cand is None:
-                    cand = Candidate(name=spec[0], resume_path=str(path), resume_filename=fname)
+                    cand = Candidate(name=spec[0], resume_path=str(path), resume_filename=fname,
+                                     company_id=gt.company_id)
                     db.session.add(cand)
                     db.session.flush()
-                app_row = Application(candidate_id=cand.candidate_id, job_id=jobs[code].job_id,
-                                      uploaded_by=users["recruiter"].user_id, status="received")
-                db.session.add(app_row)
+                row = Application(candidate_id=cand.candidate_id, job_id=jobs[code].job_id,
+                                  uploaded_by=gt_recruiter.user_id, status="received")
+                db.session.add(row)
                 db.session.commit()
-                process_application(app_row.application_id)
-                app_row.status = spec[8] if code == spec[7][0] else "evaluated"
+                _process(row, spec[8] if code == spec[7][0] else "evaluated")
+                click.echo(f"  ✓ {spec[0]:<22} → {code}  score={row.suitability_score}")
+            if spec[7] and spec[7][0] == "BIA-2026-002":  # the same people also applied at FinServe
+                fpath = upload_dir / f"seed_fs_{idx:02d}_{fname}"
+                (write_docx if ext == "docx" else write_pdf)(text, fpath)
+                fc = Candidate(name=spec[0], resume_path=str(fpath), resume_filename=fname, company_id=fs.company_id)
+                db.session.add(fc)
+                db.session.flush()
+                row = Application(candidate_id=fc.candidate_id, job_id=jobs["FIN-2026-DA1"].job_id,
+                                  uploaded_by=fs_manager.user_id, status="received")
+                db.session.add(row)
                 db.session.commit()
-                click.echo(f"  ✓ {spec[0]:<22} → {code}  score={app_row.suitability_score}")
+                _process(row, "evaluated")
+
+        # registered candidate accounts (v2): CV stored at registration, AI runs only for their applications
+        for name, email, phone, title, years, edu, salary, lines, codes in CANDIDATE_ACCOUNTS:
+            u = User(name=name, email=email, role="candidate", phone=phone, email_verified=True)
+            u.set_password(PASSWORD)
+            db.session.add(u)
+            db.session.flush()
+            text = resume_text((name, title, years, edu, salary, "Manama",
+                                [(title, "Bahrain Digital Co.", 2026 - years, "Present", lines)]))
+            fname = f"{name.replace(' ', '_')}_CV.pdf"
+            path = upload_dir / f"acct_{u.user_id}_{fname}"
+            write_pdf(text, path)
+            cand = Candidate(name=name, email=email, phone=phone, user_id=u.user_id, consent=True,
+                             resume_path=str(path), resume_filename=fname, resume_text=None, cv_version=1,
+                             cv_uploaded_at=utcnow(), expected_salary=salary)
+            db.session.add(cand)
+            db.session.flush()
+            from .services.text_extraction import extract_text
+            cand.resume_text = extract_text(str(path))
+            db.session.commit()
+            for i, code in enumerate(codes):
+                row = Application(candidate_id=cand.candidate_id, job_id=jobs[code].job_id, source="platform",
+                                  status="received")
+                db.session.add(row)
+                db.session.commit()
+                from .services.events import record_event
+                record_event(row, "received", commit=True)
+                _process(row, "interview" if i == 0 else None)
+                if i == 0:
+                    record_event(row, "interview", gt_manager.user_id, commit=True)
+                    when = (utcnow() + timedelta(days=3)).replace(hour=7, minute=0, second=0, microsecond=0)
+                    db.session.add(Interview(application_id=row.application_id, scheduled_at=when, duration_min=45,
+                                             mode="onsite", location="Gulf Tech Solutions, Bahrain WTC, 21st floor",
+                                             interviewers="Dr. Noura Al-Doseri", created_by=gt_manager.user_id,
+                                             notes_to_candidate="Please bring a copy of your CV and your CPR."))
+                    db.session.commit()
     finally:
         engine._down_until = 0
         engine.fallback_enabled = prev_fallback
@@ -304,8 +411,9 @@ def seed_all(app, reset: bool = False):
             upsert_report(a)
     jobs["CSC-2026-ENG"].applications[0].finalized = True
     db.session.commit()
-    click.echo(f"Seeded {User.query.count()} users, {JobPosting.query.count()} jobs, "
-               f"{Application.query.count()} applications. Password for all demo users: {PASSWORD}")
+    click.echo(f"Seeded {Company.query.count()} companies, {User.query.count()} users, "
+               f"{JobPosting.query.count()} jobs, {Application.query.count()} applications. "
+               f"Password for all demo users: {PASSWORD}")
 
 
 SAMPLES = [
@@ -356,7 +464,7 @@ def register_cli(app):
         if not email or len(pw) < 10:
             click.echo("No users yet: set ADMIN_EMAIL and ADMIN_PASSWORD (10+ chars) or SEED_DEMO=true.")
             return
-        u = User(name=os.getenv("ADMIN_NAME", "System Administrator"), email=email, role="admin",
+        u = User(name=os.getenv("ADMIN_NAME", "System Administrator"), email=email, role="admin", email_verified=True,
                  title="System Administrator")
         u.set_password(pw)
         db.session.add(u)
@@ -368,7 +476,7 @@ def register_cli(app):
     @click.option("--email", prompt=True)
     @click.password_option()
     def _admin(name, email, password):
-        u = User(name=name, email=email.lower(), role="admin", title="System Administrator")
+        u = User(name=name, email=email.lower(), role="admin", title="System Administrator", email_verified=True)
         u.set_password(password)
         db.session.add(u)
         db.session.commit()

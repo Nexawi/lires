@@ -14,19 +14,6 @@ def _is_cli_task() -> bool:
     return any(cmd in sys.argv for cmd in ("seed", "make-samples", "create-admin", "shell", "routes"))
 
 
-def _migrate(app):
-    """Additive, idempotent column migrations for databases created by an earlier version (SQLite/Postgres)."""
-    from sqlalchemy import inspect, text
-    wanted = {"applications": {"hold_status": "VARCHAR(20)"}, "candidates": {"storage_object": "VARCHAR(400)"}}
-    insp = inspect(db.engine)
-    with db.engine.begin() as conn:
-        for table, cols in wanted.items():
-            have = {c["name"] for c in insp.get_columns(table)}
-            for col, ddl in cols.items():
-                if col not in have:
-                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
-
-
 def create_app(config_class=Config) -> Flask:
     static_dir = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     app = Flask(__name__, static_folder=None)
@@ -47,7 +34,8 @@ def create_app(config_class=Config) -> Flask:
     with app.app_context():
         Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
         db.create_all()
-        _migrate(app)
+        from .migrations import migrate
+        migrate(app)
         system.apply_runtime_settings(app)
         if not app.testing and not _is_cli_task():
             from .services.pipeline import recover_stuck
