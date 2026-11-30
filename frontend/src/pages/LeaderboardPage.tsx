@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, download, errMsg } from "../api/client";
-import type { Application } from "../api/types";
+import type { Application, Interview } from "../api/types";
+import { InterviewDialog } from "../components/InterviewDialog";
 import { PageHeader } from "../components/Shell";
 import { Avatar, Empty, Icon, Loading, ScoreBar, Spinner, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useBatch } from "../lib/batch";
-import { bhd, carTone, cls, fmt, scoreTone, STATUS } from "../lib/format";
+import { bhd, carTone, cls, dateTime, fitTone, fmt, scoreTone, STATUS } from "../lib/format";
+import { IV_STATUS } from "../lib/ics";
 
 const PER = 15;
 const EXP = [{ v: "", label: "All tiers" }, { v: "0-3", label: "0–3 yrs (Junior)" }, { v: "3-5", label: "3–5 yrs (Mid)" }, { v: "5-8", label: "5–8 yrs (Senior)" }, { v: "8-50", label: "8+ yrs (Staff/Lead)" }];
@@ -166,7 +168,7 @@ export default function LeaderboardPage() {
                       const matched = crit.flatMap((x) => x.matched || []).slice(0, 2); const gaps = (ev?.gaps || []).slice(0, 1);
                       return (
                         <tr key={a.application_id} onClick={() => setDrawerId(a.application_id)}
-                          className={cls("cursor-pointer transition-colors h-[52px]", drawerId === a.application_id ? "bg-surface-container-highest/60" : "hover:bg-[#1E293B]/50")}>
+                          className={cls("cursor-pointer transition-colors h-[52px]", a.status === "withdrawn" && "opacity-50", drawerId === a.application_id ? "bg-surface-container-highest/60" : "hover:bg-[#1E293B]/50")}>
                           <td className="td text-center" onClick={(e) => e.stopPropagation()}>
                             <input type="checkbox" className="w-4 h-4 accent-primary-container cursor-pointer" checked={selected.includes(a.application_id)}
                               disabled={a.suitability_score == null} onChange={() => toggle(a.application_id)} /></td>
@@ -176,7 +178,8 @@ export default function LeaderboardPage() {
                             <Avatar text={c.initials} badge={c.file_type} tone={a.rank === 1 ? "bg-primary-container text-on-primary-container" : "bg-surface-variant text-on-surface"} />
                             <div className="flex flex-col min-w-0">
                               <span className="flex items-center gap-1.5"><span className="text-headline-sm font-semibold truncate">{c.name}</span>
-                                {c.verified && <Icon n="verified" className="text-sm text-secondary" />}{a.finalized && <Icon n="lock" className="text-sm text-outline" />}</span>
+                                {c.verified && <Icon n="verified" className="text-sm text-secondary" />}{a.finalized && <Icon n="lock" className="text-sm text-outline" />}
+                                <span className={a.source === "platform" ? "chip-indigo" : "chip-neutral"} title={a.source === "platform" ? "Applied through LIRES" : "CV uploaded by your team"}>{a.source === "platform" ? "Applied" : "Uploaded"}</span></span>
                               <span className="text-on-surface-variant truncate">{c.current_title || "—"}</span>
                               <span className="text-outline font-mono text-label-sm truncate">{c.email || "no email"} · {fmt(c.years_experience)} yrs</span>
                             </div></div></td>
@@ -184,7 +187,9 @@ export default function LeaderboardPage() {
                             <div className="flex items-baseline justify-between gap-2 whitespace-nowrap"><span className={cls("font-mono text-label-lg font-bold", t.text)}>{fmt(a.suitability_score)}</span>
                               <span className={cls("font-mono text-label-sm", t.text)}>{ev?.tier && `Tier ${ev.tier}`}</span></div>
                             <ScoreBar value={a.suitability_score} threshold={job.threshold} className="h-2" />
-                            <span className="text-outline font-mono text-label-sm whitespace-nowrap">{a.status === "processing" ? a.stage_note : t.label}</span></div></td>
+                            {a.status === "processing" ? <span className="text-outline font-mono text-label-sm whitespace-nowrap">{a.stage_note}</span>
+                              : ev?.recommendation?.verdict ? <span className={cls(fitTone(ev.recommendation.level), "w-fit")} title="Fit for this job (AI recommendation, advisory)">{ev.recommendation.verdict}</span>
+                              : <span className="text-outline font-mono text-label-sm whitespace-nowrap">{t.label}</span>}</div></td>
                           <td className="td"><div className="flex flex-col gap-1.5">
                             <div className="flex flex-wrap gap-x-2 font-mono text-label-sm text-on-surface-variant">
                               {crit.slice(0, 3).map((x) => <span key={x.name} title={x.name}>{x.name.split(/[ &(]/)[0]}: {fmt(x.score, 0)}</span>)}</div>
@@ -247,7 +252,10 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
   const nav = useNavigate();
   const [a, setA] = useState<Application | null>(null);
   const [busy, setBusy] = useState("");
-  useEffect(() => { setA(null); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); }, [id]);
+  const [iv, setIv] = useState<Interview | null>(null);
+  const [plan, setPlan] = useState(false);
+  const loadIv = () => api.get("/interviews?when=all").then((r) => setIv(r.data.items.find((x: Interview) => x.application_id === id && ["scheduled", "confirmed", "reschedule_requested"].includes(x.status)) || null));
+  useEffect(() => { setA(null); setIv(null); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); loadIv(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function stage(status: string) {
     setBusy(status);
@@ -338,9 +346,22 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
               <button className="btn-icon h-[38px] w-[38px]" title="Full dossier" disabled={!a.report_id} onClick={() => nav(`/reports/${a.report_id}`)}><Icon n="open_in_new" className="text-base" /></button>
               <button className="btn-icon h-[38px] w-[38px]" title="Parsed profile" onClick={() => nav(`/candidates/${a.candidate_id}`)}><Icon n="fact_check" className="text-base" /></button>
             </div>
-            {can("admin", "manager") && a.suitability_score != null && (
+            {iv && (
+              <div className="rounded-lg bg-primary-container/15 border border-primary/30 p-space-sm flex items-center justify-between gap-space-sm">
+                <span className="text-body-sm"><Icon n="event" className="text-sm text-primary" /> {dateTime(iv.scheduled_at)} · <span className={IV_STATUS[iv.status].chip}>{IV_STATUS[iv.status].label}</span>
+                  {iv.candidate_response && <span className="block text-on-surface-variant">“{iv.candidate_response}”</span>}</span>
+                <button className="btn-ghost" onClick={() => setPlan(true)}>Reschedule</button>
+              </div>
+            )}
+            {a.status === "withdrawn" && <span className="chip-neutral justify-center">The candidate withdrew this application</span>}
+            {a.suitability_score != null && a.status !== "withdrawn" && !iv && ["evaluated", "shortlisted", "hold", "interview"].includes(a.status) && (
+              <button className="btn bg-secondary-container/20 hover:bg-secondary-container/30 text-secondary h-8 font-mono text-label-md" onClick={() => setPlan(true)}><Icon n="event_available" className="text-sm" />Schedule interview</button>
+            )}
+            <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={id} existing={iv} candidateName={c.name}
+              onDone={() => { loadIv(); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); onChanged(); }} />
+            {can("manager") && a.suitability_score != null && a.status !== "withdrawn" && (
               <div className="grid grid-cols-3 gap-space-xs">
-                <button className="btn bg-secondary-container/20 hover:bg-secondary-container/30 text-secondary h-8 font-mono text-label-md" onClick={() => stage("interview")} disabled={!!busy}><Icon n="event_available" className="text-sm" />Interview</button>
+                <button className="btn bg-surface-container hover:bg-surface-bright h-8 font-mono text-label-md" onClick={() => stage("hired")} disabled={!!busy}><Icon n="workspace_premium" className="text-sm" />Offer</button>
                 <button className="btn bg-surface-container hover:bg-surface-bright h-8 font-mono text-label-md" onClick={() => stage("shortlisted")} disabled={!!busy}>Shortlist</button>
                 <button className="btn bg-surface-container hover:bg-surface-bright hover:text-error h-8 font-mono text-label-md" onClick={() => stage("rejected")} disabled={!!busy}>Decline</button>
               </div>

@@ -36,7 +36,14 @@ export const STATUS: Record<string, { label: string; chip: string }> = {
   rejected: { label: "Declined", chip: "chip-crimson" },
   hired: { label: "Hired", chip: "chip-emerald" },
   failed: { label: "Failed", chip: "chip-crimson" },
+  withdrawn: { label: "Withdrawn", chip: "chip-neutral" },
 };
+
+/** "Is this person good for the job?" — the evaluation's recommendation, shown prominently to companies. */
+export function fitTone(level?: string) {
+  // levels come from llm_engine.recommendation_for: strong | recommended | consider | decline
+  return ({ strong: "chip-emerald", recommended: "chip-indigo", consider: "chip-amber", decline: "chip-crimson" } as Record<string, string>)[level || ""] || "chip-neutral";
+}
 
 export const EDU = ["none", "diploma", "bachelor", "master", "phd"] as const;
 export const EDU_LABEL: Record<string, string> = { none: "Any", diploma: "Diploma", bachelor: "Bachelor's", master: "Master's", phd: "Ph.D." };

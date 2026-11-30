@@ -70,7 +70,7 @@ export default function SettingsPage() {
               <span className="text-body-sm">Fall back to deterministic engine when Ollama is down</span></label>
           </div>
           <div className="flex gap-space-sm justify-end">
-            {can("admin", "manager") && <button className="btn-secondary" disabled={!!busy} onClick={() => run("test", async () => { const r = await api.post("/settings/test-llm"); setTest(r.data); load(); })}>
+            {can("admin") && <button className="btn-secondary" disabled={!!busy} onClick={() => run("test", async () => { const r = await api.post("/settings/test-llm"); setTest(r.data); load(); })}>
               {busy === "test" ? <Spinner /> : <Icon n="science" />}Test connection</button>}
             {s.can_edit && <button className="btn-primary" disabled={!!busy} onClick={() => run("save", async () => { const r = await api.put("/settings", form); setS(r.data); toast("Engine settings saved"); })}>
               {busy === "save" ? <Spinner className="text-white" /> : <Icon n="save" />}Save</button>}
@@ -109,7 +109,7 @@ export default function SettingsPage() {
 
         <div className="card flex flex-col gap-space-md">
           <SectionTitle icon="finance" tone="text-tertiary" title="Market Benchmark Feed" sub={`${s.market_api.provider} · cache ${s.market_api.cache_days} days · rate-limited`}
-            right={can("admin", "manager") && <button className="btn-secondary h-8 text-body-sm" disabled={!!busy}
+            right={can("manager") && <button className="btn-secondary h-8 text-body-sm" disabled={!!busy}
               onClick={() => run("bench", async () => { const r = await api.post("/benchmarks/refresh"); toast(`Refreshed ${r.data.refreshed} role benchmarks`); const b = await api.get("/benchmarks"); setBench(b.data.items); })}>
               {busy === "bench" ? <Spinner /> : <Icon n="refresh" className="text-sm" />}Refresh</button>} />
           {!s.market_api.configured && <p className="font-mono text-label-sm text-on-surface-variant">Set RAPIDAPI_KEY (JSearch “estimated-salary”) for live salary data; otherwise the bundled GCC reference dataset is used.</p>}

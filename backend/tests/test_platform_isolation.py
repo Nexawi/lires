@@ -152,3 +152,7 @@ def test_ranking_unchanged_after_scoping(client, ids):
     for a, b in zip(ranked, ranked[1:]):
         assert (a["suitability_score"], -(a["cost_to_ability_ratio"] or 1e9)) >= \
                (b["suitability_score"], -(b["cost_to_ability_ratio"] or 1e9))
+
+
+def test_admin_can_read_market_benchmarks_for_settings(client):
+    assert client.get("/api/benchmarks", headers=token(client, "admin@lires.bh")).status_code == 200

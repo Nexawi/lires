@@ -15,7 +15,9 @@ const BLANK: Partial<Job> = {
 
 export default function JobsPage() {
   const { jobs, job: active, setJobId, reload } = useBatch();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const canPublish = user?.company?.status === "approved" && !!user?.email_verified;
+  const publishHint = user?.company?.status !== "approved" ? "Your company is awaiting approval" : "Verify your email first";
   const toast = useToast();
   const nav = useNavigate();
   const [filter, setFilter] = useState<"all" | "open" | "draft" | "closed">("all");
@@ -74,7 +76,7 @@ export default function JobsPage() {
           <span className="pill bg-surface-container-highest text-on-surface">{totals.applicants} applicants</span>
           <span className="pill bg-primary-container/20 text-primary">{totals.recommended} recommended</span>
         </>}
-        actions={manager && <button className="btn-primary" onClick={() => { setError(""); setEdit({ ...BLANK }); }}><Icon n="add" />New Requisition</button>} />
+        actions={manager && <button className="btn-primary" onClick={() => { setError(""); setEdit({ ...BLANK, status: canPublish ? "open" : "draft" }); }}><Icon n="add" />New Requisition</button>} />
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
         <Segmented value={filter} onChange={setFilter} options={[{ v: "all", label: `All (${jobs.length})` }, { v: "open", label: "Open" }, { v: "draft", label: "Draft" }, { v: "closed", label: "Closed" }]} />
@@ -133,7 +135,7 @@ export default function JobsPage() {
                   <button className="btn-secondary h-8 text-body-sm" onClick={() => { setJobId(j.job_id); nav("/leaderboard"); }}><Icon n="leaderboard" className="text-sm" />Leaderboard</button>
                   {j.status !== "closed" && <button className="btn-secondary h-8 text-body-sm" onClick={() => { setJobId(j.job_id); nav("/upload"); }}><Icon n="upload_file" className="text-sm" />Upload</button>}
                   {manager && <button className="btn-secondary h-8 text-body-sm" onClick={() => nav(`/rubrics/${j.job_id}`)}><Icon n="rule" className="text-sm" />Rubric</button>}
-                  {manager && j.status !== "open" && <button className="btn-ghost" onClick={() => setStatus(j, "open")}>Reopen</button>}
+                  {manager && j.status !== "open" && <button className="btn-ghost" disabled={!canPublish} title={canPublish ? "" : publishHint} onClick={() => setStatus(j, "open")}>{j.status === "draft" ? "Publish" : "Reopen"}</button>}
                   {manager && j.status === "open" && <button className="btn-ghost" onClick={() => setStatus(j, "closed")}>Close</button>}
                   <span className="ml-auto font-mono text-label-sm text-outline">{date(j.created_at)} · {j.created_by_name}</span>
                 </div>
@@ -163,7 +165,7 @@ export default function JobsPage() {
             <Field label="Description" full><textarea className="textarea" rows={3} value={edit.description || ""} onChange={(e) => set("description", e.target.value)} /></Field>
             <Field label="Requirements" full><textarea className="textarea" rows={3} value={edit.requirements || ""} onChange={(e) => set("requirements", e.target.value)} placeholder="5+ years… React 18… PostgreSQL…" /></Field>
             <Field label="Status"><select className="select" value={edit.status} onChange={(e) => set("status", e.target.value)}>
-              {["open", "draft", "closed"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+              {["open", "draft", "closed"].map((x) => <option key={x} disabled={x === "open" && !canPublish && edit.status !== "open"}>{x}</option>)}</select></Field>
             {error && <div className="md:col-span-2"><ErrorBox msg={error} /></div>}
           </div>
         )}

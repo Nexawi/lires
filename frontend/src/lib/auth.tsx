@@ -2,9 +2,14 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 import { api, tokenStore } from "../api/client";
 import type { Role, User } from "../api/types";
 
+export const homeFor = (u: User | null) =>
+  !u ? "/login" : u.role === "candidate" ? "/me" : u.role === "admin" ? "/admin/companies" : "/analytics";
+
 interface AuthCtx {
-  user: User | null; loading: boolean;
-  login: (email: string, password: string, role?: Role) => Promise<User>;
+  user: User | null; loading: boolean; home: string;
+  login: (email: string, password: string) => Promise<{ user: User; home: string }>;
+  register: (kind: "candidate" | "company", payload: FormData | Record<string, unknown>) => Promise<{ user: User; home: string }>;
+  refresh: () => Promise<void>;
   logout: () => void; can: (...roles: Role[]) => boolean;
 }
 
@@ -14,24 +19,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!tokenStore.get()) { setLoading(false); return; }
-    api.get("/auth/me").then((r) => setUser(r.data.user)).catch(() => tokenStore.clear()).finally(() => setLoading(false));
+  const refresh = useCallback(async () => {
+    const r = await api.get("/auth/me");
+    setUser(r.data.user);
   }, []);
 
-  const login = useCallback(async (email: string, password: string, role?: Role) => {
-    const r = await api.post("/auth/login", { email, password, role });
-    tokenStore.set(r.data.access_token);
-    setUser(r.data.user);
-    return r.data.user as User;
+  useEffect(() => {
+    if (!tokenStore.get()) { setLoading(false); return; }
+    refresh().catch(() => tokenStore.clear()).finally(() => setLoading(false));
+  }, [refresh]);
+
+  const session = useCallback((data: { access_token: string; user: User; home: string }) => {
+    tokenStore.set(data.access_token);
+    setUser(data.user);
+    return { user: data.user, home: data.home || homeFor(data.user) };
   }, []);
+
+  const login = useCallback(async (email: string, password: string) =>
+    session((await api.post("/auth/login", { email, password })).data), [session]);
+
+  const register = useCallback(async (kind: "candidate" | "company", payload: FormData | Record<string, unknown>) =>
+    session((await api.post(`/auth/register/${kind}`, payload)).data), [session]);
 
   const logout = useCallback(() => { tokenStore.clear(); setUser(null); location.assign("/login"); }, []);
   const can = useCallback((...roles: Role[]) => !!user && roles.includes(user.role), [user]);
 
-  return <Ctx.Provider value={{ user, loading, login, logout, can }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, home: homeFor(user), login, register, refresh, logout, can }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "System Admin", manager: "HR Manager", recruiter: "HR Recruiter" };
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "Platform Admin", manager: "HR Manager", recruiter: "Recruiter", candidate: "Candidate",
+};

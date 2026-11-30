@@ -42,7 +42,7 @@ def analytics_export():
 
 
 @bp.get("/benchmarks")
-@roles(*STAFF)
+@roles("admin", "manager", "recruiter")  # market reference data is global, not company data
 def benchmarks():
     q = MarketBenchmark.query
     if request.args.get("job_title"):

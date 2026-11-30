@@ -7,13 +7,16 @@ import { ROLE_LABEL, useAuth } from "../lib/auth";
 import { cls, dateTime, initials } from "../lib/format";
 
 const PERMS: [string, Role[]][] = [
-  ["Upload resumes (UC-01)", ["admin", "manager", "recruiter"]], ["Create / edit job postings & rubrics (UC-02)", ["admin", "manager"]],
-  ["View scores & rankings (UC-03)", ["admin", "manager", "recruiter"]], ["Compare candidates (UC-04)", ["admin", "manager", "recruiter"]],
-  ["Generate / export reports (UC-05, UC-08)", ["admin", "manager", "recruiter"]], ["Change hiring stage / finalize", ["admin", "manager"]],
-  ["View analytics dashboard (UC-06)", ["admin", "manager", "recruiter"]], ["Erase candidate data (PDPL)", ["admin", "manager"]],
-  ["Manage users & roles (UC-07)", ["admin"]], ["Change system settings", ["admin"]],
+  ["Upload resumes (UC-01)", ["manager", "recruiter"]], ["Create / edit job postings & rubrics (UC-02)", ["manager"]],
+  ["View scores & rankings (UC-03)", ["manager", "recruiter"]], ["Compare candidates (UC-04)", ["manager", "recruiter"]],
+  ["Generate / export reports (UC-05, UC-08)", ["manager", "recruiter"]], ["Change hiring stage / finalize", ["manager"]],
+  ["Schedule interviews", ["manager", "recruiter"]], ["View analytics dashboard (UC-06)", ["manager", "recruiter"]],
+  ["Manage company users (UC-07)", ["admin", "manager"]], ["Approve / suspend companies", ["admin"]],
+  ["Change system settings", ["admin"]], ["See candidates' CVs", ["manager", "recruiter"]],
 ];
-const ROLE_TONE: Record<Role, string> = { admin: "chip-crimson", manager: "chip-indigo", recruiter: "chip-emerald" };
+const MATRIX: Role[] = ["admin", "manager", "recruiter"];
+const ROLE_TONE: Record<Role, string> = { admin: "chip-crimson", manager: "chip-indigo", recruiter: "chip-emerald", candidate: "chip-neutral" };
+interface CompanyOpt { company_id: number; name: string }
 
 export default function UsersPage() {
   const { user: me, can } = useAuth();
@@ -24,9 +27,11 @@ export default function UsersPage() {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const admin = can("admin");
+  const canManage = can("admin", "manager");
+  const [companies, setCompanies] = useState<CompanyOpt[]>([]);
 
   const load = () => api.get("/users").then((r) => setData(r.data));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); if (admin) api.get("/admin/companies").then((r) => setCompanies(r.data.items)); }, [admin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     if (!edit) return;
@@ -48,13 +53,13 @@ export default function UsersPage() {
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
       <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-11 Role-based access control · UC-07 Manage Users</span>}
-        title="User Management & Admin Panel"
-        actions={admin ? <button className="btn-primary" onClick={() => { setError(""); setEdit({ role: "recruiter", is_active: true }); }}><Icon n="person_add" />Invite user</button>
-          : <span className="font-mono text-label-sm text-on-surface-variant">View only — System Admin manages accounts</span>} />
+        title={admin ? "Platform Users" : `Users — ${me?.company?.name || ""}`}
+        actions={canManage && <button className="btn-primary" onClick={() => { setError(""); setEdit({ role: "recruiter", is_active: true }); }}><Icon n="person_add" />Add user</button>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-space-md">
         <Kpi label="Active accounts" icon="group" value={data.active} unit={`/ ${data.users.length}`} bar={(100 * data.active) / (data.users.length || 1)} />
-        <Kpi label="System admins" icon="admin_panel_settings" tone="text-error" value={data.counts.admin} />
+        {admin ? <Kpi label="Candidates" icon="person_search" tone="text-tertiary" value={data.counts.candidate || 0} />
+          : <Kpi label="Platform admins" icon="admin_panel_settings" tone="text-error" value="—" foot="Managed by the platform" />}
         <Kpi label="HR managers" icon="manage_accounts" value={data.counts.manager} />
         <Kpi label="HR recruiters" icon="badge" tone="text-secondary" value={data.counts.recruiter} />
       </div>
@@ -73,11 +78,11 @@ export default function UsersPage() {
                 <tr key={u.user_id} className={cls("hover:bg-[#1E293B]/50 h-[52px]", !u.is_active && "opacity-50")}>
                   <td className="td"><div className="flex items-center gap-space-sm"><Avatar text={initials(u.name)} size="w-8 h-8" tone="bg-surface-variant text-on-surface" />
                     <div><div className="font-semibold">{u.name}{u.user_id === me?.user_id && <span className="chip-neutral ml-2">you</span>}</div><div className="font-mono text-label-sm text-outline">{u.email}</div></div></div></td>
-                  <td className="td"><span className={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</span></td>
+                  <td className="td"><span className={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</span>{admin && u.company && <div className="font-mono text-label-sm text-outline mt-0.5">{u.company.name}</div>}</td>
                   <td className="td text-on-surface-variant">{u.title}<div className="font-mono text-label-sm text-outline">{u.department}</div></td>
                   <td className="td font-mono text-label-sm text-outline">{dateTime(u.last_login)}</td>
                   <td className="td"><span className={u.is_active ? "chip-emerald" : "chip-neutral"}>{u.is_active ? "active" : "deactivated"}</span></td>
-                  <td className="td">{admin && <div className="flex gap-1 justify-end">
+                  <td className="td">{canManage && <div className="flex gap-1 justify-end">
                     <button className="btn-icon" title="Edit" onClick={() => { setError(""); setEdit({ ...u }); }}><Icon n="edit" className="text-base" /></button>
                     {u.user_id !== me?.user_id && <button className="btn-icon" title={u.is_active ? "Deactivate" : "Reactivate"} onClick={() => toggleActive(u)}>
                       <Icon n={u.is_active ? "person_off" : "person_check"} className="text-base" /></button>}</div>}</td>
@@ -90,10 +95,10 @@ export default function UsersPage() {
           <span className="text-headline-sm">Permission matrix</span>
           <p className="text-body-sm text-on-surface-variant">Enforced by the Flask API on every request — the UI only mirrors it.</p>
           <table className="w-full text-body-sm mt-1">
-            <thead><tr><th className="th px-1">Capability</th>{(["admin", "manager", "recruiter"] as Role[]).map((r) => <th key={r} className="th px-1 text-center">{r.slice(0, 5)}</th>)}</tr></thead>
+            <thead><tr><th className="th px-1">Capability</th>{MATRIX.map((r) => <th key={r} className="th px-1 text-center">{r.slice(0, 5)}</th>)}</tr></thead>
             <tbody>{PERMS.map(([p, rs]) => (
               <tr key={p} className="border-t border-white/5"><td className="py-1.5 pr-2 text-on-surface-variant">{p}</td>
-                {(["admin", "manager", "recruiter"] as Role[]).map((r) => <td key={r} className="text-center">{rs.includes(r) ? <Icon n="check" className="text-secondary text-base" /> : <Icon n="remove" className="text-outline-variant text-base" />}</td>)}</tr>))}</tbody>
+                {MATRIX.map((r) => <td key={r} className="text-center">{rs.includes(r) ? <Icon n="check" className="text-secondary text-base" /> : <Icon n="remove" className="text-outline-variant text-base" />}</td>)}</tr>))}</tbody>
           </table>
         </div>
       </div>
@@ -105,9 +110,12 @@ export default function UsersPage() {
           <F l="Email"><input className="input" disabled={!!edit.user_id} value={edit.email || ""} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></F>
           <div className="grid grid-cols-2 gap-space-md">
             <F l="Role"><select className="select" value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>
-              {(["recruiter", "manager", "admin"] as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></F>
+              {((admin ? (edit.user_id && edit.role === "candidate" ? ["candidate"] : ["recruiter", "manager", "admin"]) : ["recruiter", "manager"]) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></F>
             <F l="Title"><input className="input" value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></F>
           </div>
+          {admin && !edit.user_id && (edit.role === "manager" || edit.role === "recruiter") && (
+            <F l="Company"><select className="select" value={(edit as { company_id?: number }).company_id || ""} onChange={(e) => setEdit({ ...edit, company_id: Number(e.target.value) } as typeof edit)}>
+              <option value="">Choose a company…</option>{companies.map((c) => <option key={c.company_id} value={c.company_id}>{c.name}</option>)}</select></F>)}
           <F l="Department"><input className="input" value={edit.department || ""} onChange={(e) => setEdit({ ...edit, department: e.target.value })} /></F>
           <F l={edit.user_id ? "Reset password (optional)" : "Initial password (min 8)"}><input className="input" type="password" value={edit.password || ""} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></F>
           {error && <ErrorBox msg={error} />}

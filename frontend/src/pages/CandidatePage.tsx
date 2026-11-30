@@ -49,10 +49,13 @@ export default function CandidatePage() {
     } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
   }
   async function erase() {
-    if (!confirm(`Permanently erase ${c!.name}? This deletes the resume file, parsed profile, all applications and reports (PDPL right to erasure). This cannot be undone.`)) return;
-    try { await api.delete(`/candidates/${id}`); toast("Candidate data erased"); nav("/leaderboard"); } catch (e) { toast(errMsg(e), "err"); }
+    const msg = c!.registered
+      ? `Remove ${c!.name}'s applications to your company? Their LIRES account stays (it's theirs). Finalized evaluations are kept.`
+      : `Permanently erase ${c!.name}? This deletes the resume file, parsed profile, all applications and reports (PDPL right to erasure). This cannot be undone.`;
+    if (!confirm(msg)) return;
+    try { await api.delete(`/candidates/${id}`); toast(c!.registered ? "Applications removed" : "Candidate data erased"); nav("/leaderboard"); } catch (e) { toast(errMsg(e), "err"); }
   }
-  const f = (k: string) => ({ value: form[k] ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((x) => ({ ...x, [k]: e.target.value })) });
+  const f = (k: string) => ({ disabled: !!c.registered, value: form[k] ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((x) => ({ ...x, [k]: e.target.value })) });
   const pd = c.parsed_data || {};
 
   return (
@@ -60,14 +63,19 @@ export default function CandidatePage() {
       <PageHeader
         eyebrow={<><button className="hover:text-primary" onClick={() => nav(-1)}>← Back</button><span>/</span><span>Candidate #{c.candidate_id}</span>
           <span className="chip-neutral">Parsed by {pd._engine || "LLM"}</span>
-          {c.verified ? <span className="chip-emerald"><Icon n="verified" className="text-xs" />HR verified</span> : <span className="chip-amber">Awaiting HR verification</span>}</>}
-        title={`${c.name} — Parsed Profile Verification`}
+          {c.registered ? <span className="chip-indigo"><Icon n="person" className="text-xs" />LIRES account · managed by the candidate</span>
+            : c.verified ? <span className="chip-emerald"><Icon n="verified" className="text-xs" />HR verified</span> : <span className="chip-amber">Awaiting HR verification</span>}</>}
+        title={c.registered ? `${c.name} — Candidate Profile` : `${c.name} — Parsed Profile Verification`}
         actions={<>
           <button className="btn-secondary" onClick={() => download(`/candidates/${id}/resume`, c.resume_filename || "resume")}><Icon n="attach_file" />{c.resume_filename}</button>
-          {can("admin", "manager") && <button className="btn-outline hover:text-error" onClick={erase}><Icon n="delete_forever" />Erase data</button>}
+          {can("manager") && <button className="btn-outline hover:text-error" onClick={erase}><Icon n="delete_forever" />{c.registered ? "Remove our applications" : "Erase data"}</button>}
+          {!c.registered && <>
           <button className="btn-secondary" onClick={() => save(false)} disabled={!!busy}>{busy === "save" ? <Spinner /> : <Icon n="save" />}Save & verify</button>
           <button className="btn-primary" onClick={() => save(true)} disabled={!!busy}>{busy === "re" ? <Spinner className="text-white" /> : <Icon n="sync" />}Verify & re-evaluate</button>
+          </>}
         </>} />
+      {c.registered && <div className="card-tight text-body-sm text-on-surface-variant flex items-center gap-space-sm"><Icon n="info" className="text-primary" />
+        This person applied through LIRES with their own account. Their profile is read from their CV and only they can change it (by uploading a new CV). Edits below are disabled.</div>}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
         <div className="xl:col-span-5 card flex flex-col gap-space-md xl:sticky xl:top-[148px]">

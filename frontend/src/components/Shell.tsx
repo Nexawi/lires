@@ -5,23 +5,30 @@ import type { Role } from "../api/types";
 import { ROLE_LABEL, useAuth } from "../lib/auth";
 import { useBatch } from "../lib/batch";
 import { cls, initials } from "../lib/format";
+import { AccountBanners } from "./AccountBanners";
+import { NotificationBell } from "./NotificationBell";
 import { Icon } from "./ui";
 
 export const NAV: { to: string; label: string; roles: Role[] }[] = [
-  { to: "/analytics", label: "Analytics & Insights", roles: ["admin", "manager", "recruiter"] },
-  { to: "/jobs", label: "Job Postings & Requisitions", roles: ["admin", "manager", "recruiter"] },
-  { to: "/upload", label: "Resume Upload & Processing", roles: ["admin", "manager", "recruiter"] },
-  { to: "/leaderboard", label: "Candidate Leaderboard", roles: ["admin", "manager", "recruiter"] },
-  { to: "/benchmark", label: "Multi-Level Benchmarking", roles: ["admin", "manager", "recruiter"] },
-  { to: "/reports", label: "Evaluation Reports", roles: ["admin", "manager", "recruiter"] },
-  { to: "/rubrics", label: "Rubrics & Job Setup", roles: ["admin", "manager"] },
-  { to: "/settings", label: "Settings & Supabase Sync", roles: ["admin", "manager", "recruiter"] },
-  { to: "/users", label: "User Management & Admin", roles: ["admin", "manager"] },
+  { to: "/admin/companies", label: "Companies", roles: ["admin"] },
+  { to: "/analytics", label: "Analytics & Insights", roles: ["manager", "recruiter"] },
+  { to: "/jobs", label: "Job Postings", roles: ["manager", "recruiter"] },
+  { to: "/leaderboard", label: "Candidate Leaderboard", roles: ["manager", "recruiter"] },
+  { to: "/interviews", label: "Interviews", roles: ["manager", "recruiter"] },
+  { to: "/upload", label: "Resume Upload", roles: ["manager", "recruiter"] },
+  { to: "/benchmark", label: "Benchmarking", roles: ["manager", "recruiter"] },
+  { to: "/reports", label: "Evaluation Reports", roles: ["manager", "recruiter"] },
+  { to: "/rubrics", label: "Rubrics & Job Setup", roles: ["manager"] },
+  { to: "/company", label: "Company Profile", roles: ["manager", "recruiter"] },
+  { to: "/users", label: "Users", roles: ["admin", "manager"] },
+  { to: "/admin/outbox", label: "Email Outbox", roles: ["admin"] },
+  { to: "/settings", label: "Settings", roles: ["admin", "manager", "recruiter"] },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { user, logout, can } = useAuth();
+  const { user, logout, can, home } = useAuth();
   const { jobs, job, setJobId } = useBatch();
+  const staff = can("manager", "recruiter");
   const nav = useNavigate();
   const loc = useLocation();
   const [engine, setEngine] = useState<{ active_engine?: string; reachable?: boolean }>({});
@@ -48,15 +55,15 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="fixed top-0 inset-x-0 z-50 bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.3)]">
         <div className="h-16 w-full px-gutter flex items-center justify-between gap-space-md">
           <div className="flex items-center gap-space-lg flex-shrink-0">
-            <button onClick={() => nav("/analytics")} className="flex items-center gap-space-sm">
+            <button onClick={() => nav(home)} className="flex items-center gap-space-sm">
               <img src="/favicon.svg" alt="LIRES" className="h-8 w-8" />
               <div className="flex flex-col text-left">
                 <span className="text-headline-sm tracking-tight text-on-surface uppercase font-bold">LIRES</span>
-                <span className="font-mono text-label-sm text-primary uppercase tracking-wider">AI Talent Intelligence</span>
+                <span className="font-mono text-label-sm text-primary uppercase tracking-wider truncate max-w-[180px]">{user?.company?.name || "Platform Administration"}</span>
               </div>
             </button>
-            <div className="h-7 w-px bg-surface-variant hidden xl:block" />
-            <div className="relative hidden xl:block">
+            {staff && <div className="h-7 w-px bg-surface-variant hidden xl:block" />}
+            {staff && <div className="relative hidden xl:block">
               <button onClick={() => setBatchOpen((v) => !v)}
                 className="flex items-center gap-space-sm bg-surface-container-low px-space-md py-space-xs rounded-lg hover:bg-surface-container">
                 <span className="label">Active Batch</span>
@@ -77,10 +84,10 @@ export function Shell({ children }: { children: ReactNode }) {
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
 
-          <form className="flex-1 max-w-xl mx-auto hidden md:block"
+          {staff ? <form className="flex-1 max-w-xl mx-auto hidden md:block"
             onSubmit={(e) => { e.preventDefault(); nav(`/leaderboard?q=${encodeURIComponent(q)}`); }}>
             <div className="w-full flex items-center bg-surface-container-low px-space-md py-space-xs rounded-lg gap-space-sm focus-within:ring-1 focus-within:ring-primary">
               <Icon n="search" className="text-on-surface-variant text-lg" />
@@ -89,12 +96,13 @@ export function Shell({ children }: { children: ReactNode }) {
                 placeholder="Search candidates, skills, titles…" />
               <kbd className="font-mono text-label-sm text-on-surface-variant bg-surface-container-high px-space-xs py-0.5 rounded">⌘K</kbd>
             </div>
-          </form>
+          </form> : <div className="flex-1" />}
 
           <div className="flex items-center gap-space-md flex-shrink-0">
-            <button className="btn-primary" onClick={() => nav("/upload")}>
-              <Icon n="upload_file" className="text-lg" /><span className="hidden sm:inline">Batch Upload Resumes</span>
-            </button>
+            {staff && <button className="btn-primary" onClick={() => nav("/upload")}>
+              <Icon n="upload_file" className="text-lg" /><span className="hidden sm:inline">Batch Upload</span>
+            </button>}
+            <NotificationBell />
             <div className="h-7 w-px bg-surface-variant hidden md:block" />
             <div className="flex items-center gap-space-sm">
               <div className="flex-col text-right hidden lg:flex">
@@ -137,14 +145,16 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="hidden sm:flex items-center gap-space-xs"><Icon n="shield" className="text-sm text-tertiary" />Audit: compliance logged · Advisory only</span>
           </div>
           <div className="flex items-center gap-space-sm">
+            {staff && <>
             <span className="font-mono text-label-sm uppercase hidden md:inline text-outline">Quick View:</span>
             <button onClick={() => nav("/leaderboard?min_score=85")} className="px-space-sm py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-mono text-label-sm">Top Match ≥85</button>
             <button onClick={() => nav("/leaderboard?status=evaluated")} className="px-space-sm py-0.5 rounded bg-surface-container hover:bg-surface-bright font-mono text-label-sm">Pending Review</button>
-            {can("admin", "manager") && <button onClick={() => nav("/leaderboard?status=failed")} className="px-space-sm py-0.5 rounded bg-surface-container hover:bg-surface-bright font-mono text-label-sm">Failed Parses</button>}
+            {can("manager") && <button onClick={() => nav("/leaderboard?status=failed")} className="px-space-sm py-0.5 rounded bg-surface-container hover:bg-surface-bright font-mono text-label-sm">Failed Parses</button>}
+            </>}
           </div>
         </div>
       </header>
-      <main className="relative w-full pt-[132px] pb-space-xl">{children}</main>
+      <main className="relative w-full pt-[132px] pb-space-xl"><AccountBanners />{children}</main>
     </div>
   );
 }

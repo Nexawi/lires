@@ -17,7 +17,7 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   });
 
   const reload = useCallback(async () => {
-    if (!user) return;
+    if (!user || !["manager", "recruiter"].includes(user.role)) { setLoaded(true); return; }  // jobs are company data
     try {
       const r = await api.get("/jobs");
       setJobs(r.data.jobs);

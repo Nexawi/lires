@@ -20,9 +20,9 @@ api.interceptors.request.use((cfg) => {
 api.interceptors.response.use(
   (r) => r,
   (e: AxiosError) => {
-    if (e.response?.status === 401 && !String(e.config?.url).includes("/auth/login")) {
+    if (e.response?.status === 401 && !String(e.config?.url).includes("/auth/")) {
       tokenStore.clear();
-      if (!location.pathname.startsWith("/login")) location.assign("/login");
+      if (!["/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/careers"].some((p) => location.pathname.startsWith(p))) location.assign("/login");
     }
     return Promise.reject(e);
   },

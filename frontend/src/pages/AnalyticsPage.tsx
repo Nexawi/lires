@@ -18,6 +18,8 @@ interface Dash {
   advisory: { skill: string; text: string } | null;
   scatter: { application_id: number; candidate_id: number; name: string; score: number; salary: number; car: number; salary_source: string }[];
   top_candidates: Application[]; by_job: { job_id: number; code: string; title: string; applicants: number; avg_score: number; top_score: number; recommended: number }[];
+  applicants_per_week: { week: string; start: string; count: number }[];
+  upcoming_interviews: { interview_id: number; scheduled_at: string; status: string; candidate_name: string; job_title: string; candidate_id: number }[];
 }
 
 const LEVEL = {
@@ -102,6 +104,32 @@ export default function AnalyticsPage() {
           <Kpi label="LLM Pipeline SLA" icon="bolt" tone="text-secondary" value={<>{fmt(k.avg_latency_s, 2)}<span className="text-label-lg text-outline">s</span></>}
             unit="avg latency" foot={k.avg_latency_s !== null && k.avg_latency_s <= 10 ? <span className="text-secondary">NFR-01 met (≤ 10 s)</span> : "NFR-01 target ≤ 10 s"}
             footRight={`${k.failed} unparsed`} />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
+          <div className="lg:col-span-8 card flex flex-col gap-space-md">
+            <SectionTitle icon="show_chart" title="Applicants per week" sub={`Last 8 weeks · ${k.platform_applicants ?? 0} applied through LIRES, the rest uploaded by your team`} />
+            <div className="h-48">
+              <ResponsiveContainer>
+                <BarChart data={d.applicants_per_week} margin={{ left: -24, right: 8 }}>
+                  <CartesianGrid stroke="#1E293B" vertical={false} />
+                  <XAxis dataKey="start" tickFormatter={(v) => date(v).slice(0, 6)} stroke="#64748B" fontSize={11} tickLine={false} />
+                  <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} tickLine={false} />
+                  <Tooltip contentStyle={{ background: "#1F2937", border: "none", borderRadius: 8 }} labelFormatter={(v) => `Week of ${date(String(v))}`} />
+                  <Bar dataKey="count" name="Applicants" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div className="lg:col-span-4 card flex flex-col gap-space-sm">
+            <SectionTitle icon="event" tone="text-tertiary" title="Upcoming interviews" right={<button className="btn-ghost" onClick={() => nav("/interviews")}>All</button>} />
+            {d.upcoming_interviews.length === 0 ? <p className="text-body-sm text-on-surface-variant">None scheduled.</p> : d.upcoming_interviews.map((iv) => (
+              <button key={iv.interview_id} onClick={() => nav(`/candidates/${iv.candidate_id}`)} className="card-tight text-left hover:bg-surface-container-high">
+                <span className="block text-body-sm font-semibold">{iv.candidate_name}</span>
+                <span className="block font-mono text-label-sm text-on-surface-variant">{iv.job_title} · {new Date(iv.scheduled_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · {iv.status.replace("_", " ")}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
