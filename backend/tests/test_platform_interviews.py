@@ -161,3 +161,23 @@ def test_interviews_list_scoped_and_timezone(c):
     assert items and all(i["scheduled_at"].endswith("Z") for i in items)
     assert c.get("/api/interviews", headers=token(c, "manager@finserve.bh")).json["items"] == []
     assert c.get("/api/interviews", headers=token(c, "candidate@lires.bh")).status_code == 403
+
+
+def test_interviews_work_without_timezone_database(c, monkeypatch):
+    """Windows Python has no IANA tz database unless the `tzdata` package is installed: ZoneInfo('Asia/Bahrain')
+    raised inside the email template and turned scheduling and confirming into 500s. Notifications must never
+    break the request, and email times must still be written in Bahrain time."""
+    import zoneinfo
+
+    def missing(key):
+        raise zoneinfo.ZoneInfoNotFoundError(f"No time zone found with key {key}")
+    monkeypatch.setattr(zoneinfo, "ZoneInfo", missing)
+    h, aid = candidate2_application(c)
+    r = schedule(c, aid)
+    assert r.status_code == 201, r.json
+    ivid = r.json["interview"]["interview_id"]
+    assert c.post(f"/api/me/interviews/{ivid}/confirm", headers=h).status_code == 200
+    with c.app.app_context():
+        mail = EmailOutbox.query.filter(EmailOutbox.to_email == "candidate2@lires.bh",
+                                        EmailOutbox.subject.contains("Interview invitation")).one()
+        assert "10:00" in mail.body_text  # 07:00 UTC shown as 10:00 Bahrain time even without tz data

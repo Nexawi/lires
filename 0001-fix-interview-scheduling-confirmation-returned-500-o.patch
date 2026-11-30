@@ -1,0 +1,169 @@
+From 9a648b8c02bbbc9a28d4a96663009efe94895945 Mon Sep 17 00:00:00 2001
+From: Claude <claude@local>
+Date: Mon, 30 Nov 2026 23:06:51 +0300
+Subject: [PATCH] fix: interview scheduling/confirmation returned 500 on
+ Windows (no tz database)
+
+- requirements: tzdata (zoneinfo has no IANA database on Windows without it)
+- email times fall back to fixed Gulf offsets (no DST) when the tz database is missing
+- every notification template is now guarded: a notification can never fail the request that triggered it
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017tFqPxkw7yXbWSybmgvSvc
+---
+ backend/app/services/notify.py            | 46 +++++++++++++++++++++--
+ backend/requirements.txt                  |  1 +
+ backend/tests/test_platform_interviews.py | 20 ++++++++++
+ 3 files changed, 63 insertions(+), 4 deletions(-)
+
+diff --git a/backend/app/services/notify.py b/backend/app/services/notify.py
+index 3364391..64d73e9 100644
+--- a/backend/app/services/notify.py
++++ b/backend/app/services/notify.py
+@@ -76,10 +76,25 @@ def admins() -> list[User]:
+ 
+ 
+ # ------------------------------------------------------------------------------------------ templates
++def _safe(fn):
++    """Templates run after the business change is committed: log and swallow, never fail the request."""
++    import functools
++
++    @functools.wraps(fn)
++    def wrapper(*args, **kwargs):
++        try:
++            return fn(*args, **kwargs)
++        except Exception:  # noqa: BLE001
++            log.exception("notification template %s failed", fn.__name__)
++            db.session.rollback()
++    return wrapper
++
++
+ def _candidate_user(app):
+     return app.candidate.user if app.candidate and app.candidate.user_id else None
+ 
+ 
++@_safe
+ def on_applied(app) -> None:
+     job, cand = app.job, app.candidate
+     u = _candidate_user(app)
+@@ -93,6 +108,7 @@ def on_applied(app) -> None:
+            f"/candidates/{cand.candidate_id}", related=("application", app.application_id))
+ 
+ 
++@_safe
+ def on_evaluated(app, first_time: bool = True) -> None:
+     job, cand = app.job, app.candidate
+     rec = (app.evaluation_json or {}).get("recommendation") or {}
+@@ -110,6 +126,7 @@ def on_evaluated(app, first_time: bool = True) -> None:
+                f"/me/applications/{app.application_id}", related=("application", app.application_id))
+ 
+ 
++@_safe
+ def on_failed(app) -> None:
+     u = _candidate_user(app)
+     if u:
+@@ -136,6 +153,7 @@ STAGE_MESSAGES = {
+ }
+ 
+ 
++@_safe
+ def on_stage_changed(app, old: str, new: str) -> None:
+     if old == new or new not in STAGE_MESSAGES:
+         return
+@@ -148,11 +166,28 @@ def on_stage_changed(app, old: str, new: str) -> None:
+            related=("application", app.application_id))
+ 
+ 
++# Gulf time zones have no daylight saving, so a fixed offset is exact when the IANA database is missing
++# (Windows Python without the `tzdata` package).
++_FIXED_OFFSETS = {"Asia/Bahrain": 3, "Asia/Riyadh": 3, "Asia/Kuwait": 3, "Asia/Qatar": 3, "Asia/Baghdad": 3,
++                  "Asia/Dubai": 4, "Asia/Muscat": 4, "UTC": 0}
++
++
++def _display_tz():
++    from datetime import timedelta, timezone
++    key = current_app.config.get("DISPLAY_TZ", "Asia/Bahrain")
++    try:
++        from zoneinfo import ZoneInfo
++        return ZoneInfo(key), key.split("/")[-1]
++    except Exception:  # noqa: BLE001 — ZoneInfoNotFoundError / missing tzdata
++        hours = _FIXED_OFFSETS.get(key, 0)
++        return timezone(timedelta(hours=hours)), key.split("/")[-1] if key in _FIXED_OFFSETS else "UTC"
++
++
+ def _fmt_when(iv) -> str:
+-    from zoneinfo import ZoneInfo
+-    tz = ZoneInfo(current_app.config.get("DISPLAY_TZ", "Asia/Bahrain"))
+-    local = iv.scheduled_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
+-    return local.strftime("%A %d %B %Y, %H:%M") + f" ({tz.key.split('/')[-1]} time)"
++    from datetime import timezone
++    tz, label = _display_tz()
++    local = iv.scheduled_at.replace(tzinfo=timezone.utc).astimezone(tz)
++    return local.strftime("%A %d %B %Y, %H:%M") + f" ({label} time)"
+ 
+ 
+ def _where(iv) -> str:
+@@ -172,6 +207,7 @@ def interview_ics(iv, method: str = "REQUEST") -> str:
+                      to, method=method, sequence=iv.sequence or 0)
+ 
+ 
++@_safe
+ def on_interview(iv, action: str) -> None:
+     app = iv.application
+     job = app.job
+@@ -196,6 +232,7 @@ def on_interview(iv, action: str) -> None:
+                     related=("interview", iv.interview_id))
+ 
+ 
++@_safe
+ def on_interview_response(iv) -> None:
+     app = iv.application
+     name, job = app.candidate.name, app.job
+@@ -208,6 +245,7 @@ def on_interview_response(iv) -> None:
+            related=("interview", iv.interview_id))
+ 
+ 
++@_safe
+ def on_company_status(company) -> None:
+     managers = User.query.filter(User.company_id == company.company_id, User.role == "manager").all()
+     if company.status == "approved":
+diff --git a/backend/requirements.txt b/backend/requirements.txt
+index e884d1f..ce3872d 100644
+--- a/backend/requirements.txt
++++ b/backend/requirements.txt
+@@ -13,3 +13,4 @@ gunicorn>=22.0
+ pytest>=8.0
+ python-dotenv>=1.0
+ pytest-cov>=5
++tzdata>=2024.1  # IANA time zones for zoneinfo on Windows
+diff --git a/backend/tests/test_platform_interviews.py b/backend/tests/test_platform_interviews.py
+index 6419935..2b36ade 100644
+--- a/backend/tests/test_platform_interviews.py
++++ b/backend/tests/test_platform_interviews.py
+@@ -161,3 +161,23 @@ def test_interviews_list_scoped_and_timezone(c):
+     assert items and all(i["scheduled_at"].endswith("Z") for i in items)
+     assert c.get("/api/interviews", headers=token(c, "manager@finserve.bh")).json["items"] == []
+     assert c.get("/api/interviews", headers=token(c, "candidate@lires.bh")).status_code == 403
++
++
++def test_interviews_work_without_timezone_database(c, monkeypatch):
++    """Windows Python has no IANA tz database unless the `tzdata` package is installed: ZoneInfo('Asia/Bahrain')
++    raised inside the email template and turned scheduling and confirming into 500s. Notifications must never
++    break the request, and email times must still be written in Bahrain time."""
++    import zoneinfo
++
++    def missing(key):
++        raise zoneinfo.ZoneInfoNotFoundError(f"No time zone found with key {key}")
++    monkeypatch.setattr(zoneinfo, "ZoneInfo", missing)
++    h, aid = candidate2_application(c)
++    r = schedule(c, aid)
++    assert r.status_code == 201, r.json
++    ivid = r.json["interview"]["interview_id"]
++    assert c.post(f"/api/me/interviews/{ivid}/confirm", headers=h).status_code == 200
++    with c.app.app_context():
++        mail = EmailOutbox.query.filter(EmailOutbox.to_email == "candidate2@lires.bh",
++                                        EmailOutbox.subject.contains("Interview invitation")).one()
++        assert "10:00" in mail.body_text  # 07:00 UTC shown as 10:00 Bahrain time even without tz data
+-- 
+2.43.0
+

@@ -76,10 +76,25 @@ def admins() -> list[User]:
 
 
 # ------------------------------------------------------------------------------------------ templates
+def _safe(fn):
+    """Templates run after the business change is committed: log and swallow, never fail the request."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Exception:  # noqa: BLE001
+            log.exception("notification template %s failed", fn.__name__)
+            db.session.rollback()
+    return wrapper
+
+
 def _candidate_user(app):
     return app.candidate.user if app.candidate and app.candidate.user_id else None
 
 
+@_safe
 def on_applied(app) -> None:
     job, cand = app.job, app.candidate
     u = _candidate_user(app)
@@ -93,6 +108,7 @@ def on_applied(app) -> None:
            f"/candidates/{cand.candidate_id}", related=("application", app.application_id))
 
 
+@_safe
 def on_evaluated(app, first_time: bool = True) -> None:
     job, cand = app.job, app.candidate
     rec = (app.evaluation_json or {}).get("recommendation") or {}
@@ -110,6 +126,7 @@ def on_evaluated(app, first_time: bool = True) -> None:
                f"/me/applications/{app.application_id}", related=("application", app.application_id))
 
 
+@_safe
 def on_failed(app) -> None:
     u = _candidate_user(app)
     if u:
@@ -136,6 +153,7 @@ STAGE_MESSAGES = {
 }
 
 
+@_safe
 def on_stage_changed(app, old: str, new: str) -> None:
     if old == new or new not in STAGE_MESSAGES:
         return
@@ -148,11 +166,28 @@ def on_stage_changed(app, old: str, new: str) -> None:
            related=("application", app.application_id))
 
 
+# Gulf time zones have no daylight saving, so a fixed offset is exact when the IANA database is missing
+# (Windows Python without the `tzdata` package).
+_FIXED_OFFSETS = {"Asia/Bahrain": 3, "Asia/Riyadh": 3, "Asia/Kuwait": 3, "Asia/Qatar": 3, "Asia/Baghdad": 3,
+                  "Asia/Dubai": 4, "Asia/Muscat": 4, "UTC": 0}
+
+
+def _display_tz():
+    from datetime import timedelta, timezone
+    key = current_app.config.get("DISPLAY_TZ", "Asia/Bahrain")
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(key), key.split("/")[-1]
+    except Exception:  # noqa: BLE001 — ZoneInfoNotFoundError / missing tzdata
+        hours = _FIXED_OFFSETS.get(key, 0)
+        return timezone(timedelta(hours=hours)), key.split("/")[-1] if key in _FIXED_OFFSETS else "UTC"
+
+
 def _fmt_when(iv) -> str:
-    from zoneinfo import ZoneInfo
-    tz = ZoneInfo(current_app.config.get("DISPLAY_TZ", "Asia/Bahrain"))
-    local = iv.scheduled_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
-    return local.strftime("%A %d %B %Y, %H:%M") + f" ({tz.key.split('/')[-1]} time)"
+    from datetime import timezone
+    tz, label = _display_tz()
+    local = iv.scheduled_at.replace(tzinfo=timezone.utc).astimezone(tz)
+    return local.strftime("%A %d %B %Y, %H:%M") + f" ({label} time)"
 
 
 def _where(iv) -> str:
@@ -172,6 +207,7 @@ def interview_ics(iv, method: str = "REQUEST") -> str:
                      to, method=method, sequence=iv.sequence or 0)
 
 
+@_safe
 def on_interview(iv, action: str) -> None:
     app = iv.application
     job = app.job
@@ -196,6 +232,7 @@ def on_interview(iv, action: str) -> None:
                     related=("interview", iv.interview_id))
 
 
+@_safe
 def on_interview_response(iv) -> None:
     app = iv.application
     name, job = app.candidate.name, app.job
@@ -208,6 +245,7 @@ def on_interview_response(iv) -> None:
            related=("interview", iv.interview_id))
 
 
+@_safe
 def on_company_status(company) -> None:
     managers = User.query.filter(User.company_id == company.company_id, User.role == "manager").all()
     if company.status == "approved":
