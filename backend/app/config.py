@@ -92,6 +92,23 @@ class Config:
     ASYNC_PROCESSING = _bool("ASYNC_PROCESSING", True)
     WORKERS = int(os.getenv("WORKERS", "2"))
 
+    # ---- v2: accounts, email and notifications ----
+    APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:5173").rstrip("/")  # links in emails
+    REQUIRE_EMAIL_VERIFICATION = _bool("REQUIRE_EMAIL_VERIFICATION", True)
+    VERIFY_TTL_H = int(os.getenv("VERIFY_TTL_H", "72"))
+    RESET_TTL_MIN = int(os.getenv("RESET_TTL_MIN", "60"))
+    RATE_LIMIT_REGISTER = (5, 3600)  # 5 registrations / hour per IP
+    RATE_LIMIT_FORGOT = (5, 900)     # 5 reset requests / 15 min per IP
+    SMTP_HOST = os.getenv("SMTP_HOST", "")  # empty = no SMTP: emails are kept in the outbox as "logged"
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER = os.getenv("SMTP_USER", "")
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    SMTP_TLS = _bool("SMTP_TLS", True)
+    SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT", "10"))
+    MAIL_FROM = os.getenv("MAIL_FROM", "LIRES <no-reply@lires.local>")
+    MAIL_FROM_ADDRESS = MAIL_FROM.split("<")[-1].rstrip(">").strip()
+    DISPLAY_TZ = os.getenv("DISPLAY_TZ", "Asia/Bahrain")  # time zone used in email text
+
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
     CURRENCY = "BHD"
 
@@ -103,3 +120,4 @@ class TestConfig(Config):
     ASYNC_PROCESSING = False
     OLLAMA_URL = "http://127.0.0.1:9"  # unreachable → heuristic fallback
     OLLAMA_TIMEOUT = 1
+    SMTP_HOST = ""
