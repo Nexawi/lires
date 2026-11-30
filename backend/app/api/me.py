@@ -262,3 +262,48 @@ def withdraw(aid):
            f"/candidates/{app.candidate_id}", email=False)
     db.session.refresh(app)
     return jsonify(application=candidate_application_view(app, detail=True))
+
+
+# ------------------------------------------------------------------ interviews (candidate side)
+def _my_interview(ivid: int):
+    from ..models import Interview
+    iv = (Interview.query.join(Application).join(Candidate)
+          .filter(Interview.interview_id == ivid, Candidate.user_id == current_user.user_id).first())
+    if iv is None:
+        from flask import abort
+        abort(404, description="Interview not found")
+    return iv
+
+
+@bp.post("/me/interviews/<int:ivid>/confirm")
+@roles(*CANDIDATE)
+def confirm_interview(ivid):
+    from ..services.candidate_view import interview_view
+    from ..services.notify import on_interview_response
+    iv = _my_interview(ivid)
+    if iv.status not in ("scheduled", "reschedule_requested"):
+        return err("This interview can't be confirmed now", 409)
+    iv.status = "confirmed"
+    db.session.commit()
+    audit("interview.confirmed", "interview", ivid, current_user.user_id, company_id=iv.application.job.company_id)
+    on_interview_response(iv)
+    return jsonify(interview=interview_view(iv))
+
+
+@bp.post("/me/interviews/<int:ivid>/reschedule-request")
+@roles(*CANDIDATE)
+def request_reschedule(ivid):
+    from ..services.candidate_view import interview_view
+    from ..services.notify import on_interview_response
+    iv = _my_interview(ivid)
+    msg = str((request.get_json(silent=True) or {}).get("message") or "").strip()
+    if not 1 <= len(msg) <= 500:
+        return err("Tell the hiring team which times suit you (up to 500 characters)")
+    if iv.status != "scheduled":
+        return err("You can only ask to reschedule an interview that hasn't been confirmed yet", 409)
+    iv.status, iv.candidate_response = "reschedule_requested", msg
+    db.session.commit()
+    audit("interview.reschedule_requested", "interview", ivid, current_user.user_id,
+          company_id=iv.application.job.company_id)
+    on_interview_response(iv)
+    return jsonify(interview=interview_view(iv))
