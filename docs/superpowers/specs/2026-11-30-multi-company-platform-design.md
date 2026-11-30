@@ -49,9 +49,13 @@ describe it, with tests proving it.
 - SMS / WhatsApp notifications.
 - Payments / subscriptions for companies.
 
+**Phase 3 goals (added by Ebrahim on review; detailed in §5.14)**
+- Video interviewing inside LIRES.
+- An AI assistant chat-bot for candidates.
+- Job-board syndication (LinkedIn / Indeed / Google Jobs).
+
 **Non-goals**
-- Video interviewing inside LIRES, AI chat-bots talking to candidates, and job-board syndication (posting to
-  LinkedIn/Indeed).
+- None beyond the anti-goals below; anything else is Future Work in the report.
 
 **Anti-goals (a failure even if it "works")**
 - Any company can see another company's jobs, applicants, reports or analytics.
@@ -342,6 +346,19 @@ email does. Real sending needs only keys in `.env`.
 Phase 2 tests: chat access control (only that application's candidate and company); RTL rendering
 smoke test; `.ics` + calendar-link content; calendar/SMS/payment adapters tested with fakes; plan limits
 enforced; webhook signature checked.
+
+### 5.14 Phase 3
+
+| Goal | What gets built | Needs from Ebrahim for real use |
+|---|---|---|
+| **Video interviews** | A new interview mode, `video`: LIRES creates a private room per interview and both sides join from the interview card in the browser (embedded **Jitsi Meet**, which is open source and has a free public server; it can be self-hosted later). The room name is random and unguessable, and the join button works only from 15 minutes before the start time until the interview is completed. Recording is off by default (if it's ever added, consent is required). | nothing for the demo; a self-hosted Jitsi server or a paid provider (Daily/Whereby) for production privacy |
+| **AI assistant for candidates** | A chat panel in the candidate area answered by the same local LLM (Ollama). It can explain jobs, the candidate's own application stages, their score breakdown, strengths and gaps, how to improve their CV, and how to use the platform. Guardrails: it works only from the candidate's own data and public job data. It never reveals rank, CAR, other candidates, HR notes or interview questions, and never promises hiring outcomes. Answers are labelled AI-generated and advisory. Conversations are rate-limited, stored with the account and erased with it. Without Ollama it falls back to an FAQ answerer. | nothing (uses the existing Ollama) |
+| **Job-board syndication** | (1) Every public job page includes schema.org `JobPosting` structured data, so **Google for Jobs** can index it. (2) A public XML feed (`/feeds/jobs.xml`) in the format **Indeed** and other aggregators ingest. (3) "Share to LinkedIn" and copy-link buttons for companies. (4) A per-job "Syndicate" switch, so companies choose which jobs appear in feeds. Posting directly through LinkedIn's API requires LinkedIn partner approval, so the LinkedIn route is the share flow. | a public domain for Google/Indeed to crawl; LinkedIn partner approval for direct API posting (optional) |
+
+Phase 3 tests: video room access is only for that interview's candidate and company, and only inside the
+time window; the assistant's context builder never includes another candidate's data, rank, CAR, notes or
+questions (unit tests on the prompt context, plus refusal tests); structured data and the XML feed contain
+only syndicated, open jobs of approved companies.
 
 ## 6. Left to the builder
 
