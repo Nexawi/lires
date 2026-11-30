@@ -15,9 +15,11 @@ def _database_url() -> str:
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         return f"sqlite:///{BASE_DIR / 'lires.db'}"
-    # Supabase / Heroku style URLs use postgres:// which SQLAlchemy 2 rejects
-    if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://"):]
+    # Supabase / Heroku style URLs use postgres:// which SQLAlchemy 2 rejects; and SQLAlchemy 2.1 maps a bare
+    # postgresql:// to psycopg 3, while requirements.txt installs psycopg2 — so name the driver explicitly.
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg2://" + url[len(prefix):]
     return url
 
 

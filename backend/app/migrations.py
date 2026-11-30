@@ -39,6 +39,11 @@ def migrate(app) -> None:
                     added_v2 = added_v2 or col == "email_verified"
         if added_v2:  # accounts that existed before v2 were created by an admin: treat them as verified
             conn.execute(text("UPDATE users SET email_verified = TRUE"))
+        if conn.dialect.name == "postgresql":
+            # v1 supabase/schema.sql limited users.role to staff roles; v2 adds self-registered candidates
+            conn.execute(text("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check"))
+            conn.execute(text("ALTER TABLE users ADD CONSTRAINT users_role_check "
+                              "CHECK (role IN ('admin','manager','recruiter','candidate'))"))
     _backfill_company()
 
 

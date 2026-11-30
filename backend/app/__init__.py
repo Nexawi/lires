@@ -54,6 +54,10 @@ def create_app(config_class=Config) -> Flask:
         db.session.rollback()
         return jsonify(error="Internal server error"), 500
 
+    @app.route("/api/<path:_rest>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    def api_not_found(_rest):  # unknown API routes are a JSON 404 for every method (never the SPA, never a 405)
+        return jsonify(error="Not found"), 404
+
     # Serve the built React app (single-container deployment)
     if static_dir.exists():
         @app.get("/", defaults={"path": ""})

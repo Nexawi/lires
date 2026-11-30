@@ -12,9 +12,13 @@ from app.seed import SAMPLES, C, resume_text, seed_all, write_pdf
 
 @pytest.fixture()
 def client(tmp_path):
+    from tests.conftest import pg_database
+    pg = pg_database()
+
     class Cfg(TestConfig):
         UPLOAD_DIR = tmp_path
-        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'review.db'}"  # file DB = realistic concurrency
+        # file DB = realistic concurrency; TEST_PG_SERVER runs it against a throwaway Postgres database instead
+        SQLALCHEMY_DATABASE_URI = pg or f"sqlite:///{tmp_path / 'review.db'}"
 
     app = create_app(Cfg)
     with app.app_context():
@@ -22,8 +26,8 @@ def client(tmp_path):
     c = app.test_client()
     c.app, c.tmp = app, tmp_path
     yield c
-    with app.app_context():
-        db.drop_all()
+    from tests.conftest import teardown
+    teardown(c)
 
 
 def login(client, email="recruiter@lires.bh"):

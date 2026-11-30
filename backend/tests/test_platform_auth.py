@@ -223,3 +223,13 @@ def test_candidate_cannot_use_staff_api(client):
     h = token(client, "candidate@lires.bh")
     for path in ("/api/jobs", "/api/applications", "/api/candidates", "/api/analytics", "/api/users"):
         assert client.get(path, headers=h).status_code == 403, path
+
+
+def test_database_url_pins_installed_psycopg2_driver(monkeypatch):
+    """SQLAlchemy 2.1 maps a bare postgresql:// URL to psycopg 3, which is not installed (requirements ship psycopg2)."""
+    from app.config import _database_url
+    for raw in ("postgres://u:p@h:6543/postgres", "postgresql://u:p@h:6543/postgres"):
+        monkeypatch.setenv("DATABASE_URL", raw)
+        assert _database_url() == "postgresql+psycopg2://u:p@h:6543/postgres"
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://u:p@h/db")
+    assert _database_url() == "postgresql+psycopg2://u:p@h/db"

@@ -10,6 +10,14 @@ services:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/lires.db}
       SECRET_FILE: /data/secret.key          # random key generated once and kept on the volume
       SEED_DEMO: ${SEED_DEMO:-false}         # true = demo users/data (well-known passwords!)
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5000}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
+      SMTP_HOST: ${SMTP_HOST:-}               # empty = emails kept in the admin Email Outbox
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-LIRES <no-reply@lires.local>}
     volumes: [lires-data:/data]
     depends_on: [ollama]
 

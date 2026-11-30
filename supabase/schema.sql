@@ -13,7 +13,7 @@ create table if not exists users (
   name           varchar(120) not null,
   email          varchar(160) not null unique,
   password_hash  varchar(255) not null,
-  role           varchar(20)  not null default 'recruiter' check (role in ('admin','manager','recruiter')),
+  role           varchar(20)  not null default 'recruiter' check (role in ('admin','manager','recruiter','candidate')),
   title          varchar(120),
   department     varchar(120),
   is_active      boolean not null default true,
@@ -157,10 +157,7 @@ alter table market_benchmarks  enable row level security;
 alter table audit_logs         enable row level security;
 alter table system_settings    enable row level security;
 
--- Optional: expose only OPEN job postings (no rubric internals) to the public anon key.
-drop policy if exists "public can read open jobs" on job_postings;
-create policy "public can read open jobs" on job_postings
-  for select to anon using (status = 'open');
+-- (The public "open jobs" policy is defined in the v2 section below: open jobs of approved companies only.)
 
 -- Audit log is append-only for everyone except the owner role (NFR-08).
 revoke update, delete on audit_logs from anon, authenticated;
@@ -171,3 +168,117 @@ revoke update, delete on audit_logs from anon, authenticated;
 -- Upgrading a database created by v1:
 alter table applications add column if not exists hold_status varchar(20);
 alter table candidates   add column if not exists storage_object varchar(400);
+
+
+-- =====================================================================================
+-- v2 — multi-company platform (candidate accounts, companies, notifications, interviews)
+-- Idempotent: safe on a fresh database and on one created by v1. The Flask app performs the same
+-- upgrade automatically (backend/app/migrations.py), including attaching v1 data to "LIRES Demo Company".
+-- =====================================================================================
+create table if not exists companies (
+  company_id   serial primary key,
+  name         varchar(160) not null unique,
+  industry     varchar(120),
+  website      varchar(255),
+  location     varchar(120),
+  size         varchar(40),
+  description  text,
+  logo_url     varchar(400),
+  status       varchar(20) not null default 'pending' check (status in ('pending','approved','suspended')),
+  created_at   timestamp not null default now(),
+  approved_at  timestamp,
+  approved_by  integer references users(user_id)
+);
+
+-- candidates may now register themselves
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check check (role in ('admin','manager','recruiter','candidate'));
+
+alter table users        add column if not exists company_id     integer references companies(company_id);
+alter table users        add column if not exists email_verified boolean not null default false;
+alter table users        add column if not exists phone          varchar(60);
+alter table users        add column if not exists notify_email   boolean not null default true;
+alter table job_postings add column if not exists company_id     integer references companies(company_id);
+alter table candidates   add column if not exists user_id        integer unique references users(user_id) on delete cascade;
+alter table candidates   add column if not exists company_id     integer references companies(company_id);
+alter table candidates   add column if not exists cv_version     integer not null default 0;
+alter table candidates   add column if not exists parse_cv_version integer;
+alter table candidates   add column if not exists cv_uploaded_at timestamp;
+alter table candidates   add column if not exists parsed_at      timestamp;
+alter table applications add column if not exists cv_version     integer;
+alter table audit_logs   add column if not exists company_id     integer references companies(company_id) on delete set null;
+create index if not exists ix_users_company_id        on users(company_id);
+create index if not exists ix_job_postings_company_id on job_postings(company_id);
+create index if not exists ix_candidates_company_id   on candidates(company_id);
+create index if not exists ix_audit_logs_company_id   on audit_logs(company_id);
+
+create table if not exists application_events (
+  event_id        serial primary key,
+  application_id  integer not null references applications(application_id) on delete cascade,
+  status          varchar(20) not null,
+  label           varchar(120),
+  actor_user_id   integer references users(user_id) on delete set null,
+  created_at      timestamp not null default now()
+);
+create index if not exists ix_application_events_application_id on application_events(application_id);
+
+create table if not exists notifications (
+  notification_id serial primary key,
+  user_id         integer not null references users(user_id) on delete cascade,
+  type            varchar(40) not null,
+  title           varchar(200) not null,
+  body            text,
+  link            varchar(255),
+  read_at         timestamp,
+  created_at      timestamp not null default now()
+);
+create index if not exists ix_notifications_user_id on notifications(user_id);
+
+create table if not exists email_outbox (
+  email_id        serial primary key,
+  to_email        varchar(160) not null,
+  to_user_id      integer references users(user_id) on delete set null,
+  subject         varchar(255) not null,
+  body_text       text not null,
+  body_html       text,
+  ics             text,
+  status          varchar(20) not null default 'queued' check (status in ('queued','sent','failed','logged')),
+  error           varchar(200),
+  related_entity  varchar(40),
+  related_id      integer,
+  created_at      timestamp not null default now(),
+  sent_at         timestamp
+);
+create index if not exists ix_email_outbox_to_email on email_outbox(to_email);
+
+create table if not exists interviews (
+  interview_id        serial primary key,
+  application_id      integer not null references applications(application_id) on delete cascade,
+  scheduled_at        timestamp not null,          -- UTC
+  duration_min        integer not null default 45 check (duration_min between 15 and 480),
+  mode                varchar(20) not null default 'onsite' check (mode in ('onsite','online','phone')),
+  location            varchar(255),
+  meeting_link        varchar(400),
+  interviewers        varchar(255),
+  notes_to_candidate  text,
+  status              varchar(30) not null default 'scheduled'
+                      check (status in ('scheduled','confirmed','reschedule_requested','cancelled','completed')),
+  candidate_response  text,
+  sequence            integer not null default 0,
+  created_by          integer references users(user_id) on delete set null,
+  created_at          timestamp not null default now(),
+  updated_at          timestamp default now()
+);
+create index if not exists ix_interviews_application_id on interviews(application_id);
+
+alter table companies          enable row level security;
+alter table application_events enable row level security;
+alter table notifications      enable row level security;
+alter table email_outbox       enable row level security;
+alter table interviews         enable row level security;
+
+-- Public anon key: only OPEN jobs of APPROVED companies (no rubric internals are exposed by the API either).
+drop policy if exists "public can read open jobs" on job_postings;
+create policy "public can read open jobs" on job_postings
+  for select to anon using (
+    status = 'open' and exists (select 1 from companies c where c.company_id = job_postings.company_id and c.status = 'approved'));

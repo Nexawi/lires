@@ -1,23 +1,39 @@
-# LIRES — LLM-Based Intelligent Recruitment Evaluation System
+# LIRES v2 — LLM-Based Intelligent Recruitment Evaluation System
 
-Full implementation of the CSC 425/426 graduation project (Applied Science University, supervisor Prof. Hilal Al-Bayatti), built from the project report (Chapters 1–5) and the Stitch "Executive Precision" UI designs.
+CSC 425/426 graduation project, Applied Science University (supervisor Prof. Hilal Al-Bayatti).
 
-| Layer (Report §5.1) | Technology |
+LIRES is a recruitment platform shared by **candidates** and **companies**, behind one login:
+
+- **Candidates** register with their CV and keep a profile. They browse jobs, apply in one click, and follow every
+  stage of each application. They see their own AI score, strengths and gaps, get notifications (in-app and by
+  email), and confirm interviews.
+- **Companies** post jobs with weighted rubrics. They get notified about new applicants, see each applicant's
+  AI score, their **rank** for the job and whether they fit it. They also run analytics and the multi-level
+  benchmark, use the Cost-to-Ability Ratio, and schedule interviews that are sent automatically.
+- A **platform administrator** approves companies, manages users and settings, and can see the email outbox.
+  The administrator has **no access** to CVs or applications.
+
+**The AI rule:** a candidate's CV is stored when they register, and they can replace it from their profile.
+Storing or replacing a CV **never** calls the AI. The CV goes to the LLM only when the candidate **applies to a
+job**. It is parsed once per CV version and scored once per job, against that job's rubric. The scoring
+system, the ranking and the Cost-to-Ability Ratio are unchanged from v1.
+
+| Layer | Technology |
 |---|---|
 | Presentation | React 18 + TypeScript + Vite, Tailwind (Stitch design tokens), Recharts, Axios |
-| Application | Python 3.11+ · Flask 3 · SQLAlchemy ORM · JWT auth · pdfplumber / python-docx · reportlab |
-| LLM engine | **Ollama** running Llama 3 (`llama3.1:8b` by default) with JSON-schema structured output |
-| Data | **Supabase PostgreSQL** (JSONB columns + RLS script); SQLite fallback for local dev |
-| Market API | RapidAPI JSearch salary estimates (optional) → bundled GCC reference dataset otherwise |
+| Application | Python 3.11+ · Flask 3 · SQLAlchemy ORM · JWT auth · pdfplumber / python-docx · reportlab · smtplib |
+| LLM engine | **Ollama** running Llama 3 (`llama3.1:8b` by default) with JSON-schema structured output; deterministic fallback |
+| Data | **Supabase PostgreSQL** (JSONB columns + RLS script); SQLite fallback for local development |
+| Market API | RapidAPI JSearch salary estimates (optional), otherwise the bundled GCC reference dataset |
 
 ---
 
 ## 1. Quick start (local development)
 
-**Prerequisites:** Python 3.11+, Node 20+, and (for real LLM scoring) [Ollama](https://ollama.com/download).
+**Prerequisites:** Python 3.11+, Node 20+, and [Ollama](https://ollama.com/download) for real LLM scoring.
 
 ```bash
-# 1) LLM — optional but recommended
+# 1) LLM (optional but recommended)
 ollama pull llama3.1:8b          # ~4.7 GB; keep `ollama serve` running (port 11434)
 
 # 2) Backend
@@ -26,7 +42,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy ..\.env.example .env        # macOS/Linux: cp ../.env.example .env   (edit as needed)
-flask --app wsgi seed            # demo users, 3 jobs, 25 evaluated synthetic resumes (local demo only)
+flask --app wsgi seed            # demo companies, users, jobs, applicants, candidate accounts, an interview
 flask --app wsgi run --port 5000
 
 # 3) Frontend (new terminal)
@@ -35,94 +51,152 @@ npm install
 npm run dev                      # http://localhost:5173  (proxies /api → :5000)
 ```
 
-Production-style single server: `cd frontend && npm run build`, then Flask serves the built app at **http://localhost:5000**.
+For a production-style single server, run `cd frontend && npm run build`; Flask then serves the built app at
+**http://localhost:5000** (set `APP_BASE_URL=http://localhost:5000` so links in emails point there).
+
+### Upgrading an existing v1 database
+
+Just start the new backend. `backend/app/migrations.py` adds the new tables and columns. It also creates
+**"LIRES Demo Company"** (approved) and attaches every existing job, HR user and uploaded CV to it, so nothing is
+lost. Existing accounts are marked as email-verified. On Supabase, you can also run `supabase/schema.sql` again:
+it is idempotent and adds the v2 tables, the RLS settings and the new `role` constraint.
 
 ### Demo accounts (password `Lires@2026`)
 
-| Role | Email | Can do |
-|---|---|---|
-| HR Manager | manager@lires.bh | jobs, rubrics, comparisons, reports, stage decisions, analytics |
-| HR Recruiter | recruiter@lires.bh | upload resumes, view rankings, generate/export reports |
-| System Admin | admin@lires.bh | everything + users, roles, settings, audit log |
+| Who | Email | Lands on | Shows |
+|---|---|---|---|
+| Candidate | candidate@lires.bh | /me | 3 applications (2 companies), an interview waiting for confirmation |
+| Candidate (fresh) | candidate2@lires.bh | /me | CV uploaded, no applications yet: apply to see the AI run |
+| HR Manager, Gulf Tech Solutions | manager@lires.bh | /analytics | jobs, rubrics, ranked leaderboard, interviews, users |
+| Recruiter, Gulf Tech Solutions | recruiter@lires.bh | /analytics | everything except rubrics, stage decisions and users |
+| HR Manager, Bahrain FinServe | manager@finserve.bh | /analytics | a second company: sees none of Gulf Tech's data |
+| Pending company owner | owner@pendingstartup.bh | /analytics | "awaiting approval" banner, can only prepare drafts |
+| Platform admin | admin@lires.bh | /admin/companies | approve the pending company, email outbox, users |
 
-Public pages (no login): **/careers** (applicant portal) and **/careers/status** (application tracker).
-Sample resumes for testing upload are in `samples/`.
+The public job board is at **/careers** (no sign-in needed).
 
-## 2. Docker (everything incl. Ollama)
+## 2. Email
+
+Every email is written to the `email_outbox` table first.
+
+- **No SMTP configured** (default): emails get status `logged` and appear in **Admin → Email Outbox**, including
+  the verification and password-reset links. This is how to demo the flows without a mail server.
+- **SMTP configured:** emails are sent in the background (`sent` / `failed`). A failure never breaks the request
+  that triggered it. Gmail example for `.env`:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=<16-character Google App Password>
+MAIL_FROM=LIRES <you@gmail.com>
+APP_BASE_URL=http://localhost:5173
+```
+
+Interview invitations carry an `invite.ics` calendar file (RFC 5545; updates and cancellations use the same UID).
+
+## 3. Docker (everything including Ollama)
 
 ```bash
-cp .env.example .env             # set ADMIN_EMAIL + ADMIN_PASSWORD (first admin), optionally DATABASE_URL
+cp .env.example .env             # optional: DATABASE_URL for Supabase, SMTP_* for real email
 docker compose up --build        # → http://localhost:5000
-# demo data instead:  SEED_DEMO=true docker compose up --build   (well-known demo passwords — local only)
 ```
-The JWT secret is generated once and stored on the data volume; set `SECRET_KEY` (32+ chars) to manage it yourself.
-The `ollama-pull` job downloads the model on first run (several minutes). Until it finishes, LIRES keeps working with the deterministic fallback engine and switches to Ollama automatically.
 
-## 3. Connecting Supabase
+## 4. Connecting Supabase
 
 1. Supabase → **Project Settings → Database → Connection string → URI** (pooler, port 6543).
 2. Put it in `backend/.env` as `DATABASE_URL=postgresql://postgres.<ref>:<password>@…:6543/postgres`.
-3. In the Supabase **SQL editor**, run `supabase/schema.sql` — creates the tables (the API also auto-creates them) and enables **Row Level Security**, so the public anon key cannot read candidate data.
-4. Optional resume storage: create a private bucket `resumes` and set `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`. Files are kept locally *and* in the bucket; the bucket object path is stored in `candidates.storage_object` and both copies are deleted on erasure.
-5. `flask --app wsgi seed` then start the server. **Settings & Supabase Sync** shows the live connection, table row counts and last sync.
+   The app adds the installed `psycopg2` driver to the URL itself.
+3. In the Supabase **SQL editor**, run `supabase/schema.sql`. It creates or upgrades the tables and enables
+   **Row Level Security** so the public anon key can read nothing except open jobs of approved companies.
+4. Optional resume storage: create a private bucket `resumes` and set `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`.
 
-## 4. How the requirements map to the code
+## 5. How the requirements map to the code
 
 | Requirement | Implementation |
 |---|---|
-| FR-01 Resume upload (PDF/DOCX, 50/batch) | `api/applications.py::upload` — extension, size and magic-byte validation; background worker pool |
-| FR-02 LLM resume parsing | `services/llm_engine.py::parse_resume` — Ollama JSON-schema output, validated & canonicalised; email/phone redacted before prompting |
-| FR-03 Job descriptions & criteria | `api/jobs.py` — rubric validation (weights = 100 %), lock/unlock, suggest-from-description |
-| FR-04 Suitability score 0–100 | LLM scores each criterion with evidence → `services/scoring.py::weighted_score` applies weights on the backend |
-| FR-05 Ranking | `rerank_job` — score desc, ties by lower cost-to-ability |
-| FR-06/07/08 Local · Org · Market benchmark | `services/benchmark.py::multi_level` + `MarketBenchmarkService` (`fetch_from_api`, `refresh_data`, cache + rate limit) |
-| FR-09 Report incl. **Cost-to-Ability Ratio** | `LLMEngine.compute_cost_to_ability_ratio` = expected salary (BHD) ÷ score; market P50 used when the resume has no salary; `services/reports.py` |
-| FR-10 Dashboard | `services/analytics.py` — distribution, funnel, skills heatmap vs market, CAR frontier, job-batch comparison |
-| FR-11 RBAC | JWT + `@roles(...)` decorator on every endpoint (server-side, not just hidden buttons) |
+| FR-01 Resume upload (company, PDF/DOCX, 50/batch) | `api/applications.py::upload`: validation, background worker pool; company-private records |
+| FR-02 LLM resume parsing | `services/llm_engine.py::parse_resume`; for candidate accounts, once per CV version (`pipeline.process_application`) |
+| FR-03 Job descriptions & criteria | `api/jobs.py`: rubric validation (weights = 100 %), lock; publishing needs an approved company and a verified email |
+| FR-04 Suitability score 0–100 | LLM scores each criterion → `services/scoring.py::weighted_score` |
+| FR-05 Ranking | `scoring.rerank_job`: per job, score desc, ties by lower CAR; withdrawn applications are unranked |
+| FR-06/07/08 Local · Org · Market benchmark | `services/benchmark.py::multi_level`; the organisational level uses the company's own history |
+| FR-09 Report incl. **Cost-to-Ability Ratio** | `LLMEngine.compute_cost_to_ability_ratio`, `services/reports.py` |
+| FR-10 Dashboard | `services/analytics.py::dashboard` (company-scoped, plus applicants/week and upcoming interviews) |
+| FR-11 RBAC | roles `admin`, `manager`, `recruiter`, `candidate`; `@roles(...)` + `scope_company()` on every endpoint |
 | FR-12 PDF/CSV export | reportlab PDF dossier; CSV for leaderboard, comparison, report, dashboard |
-| NFR-01 ≤10 s / resume | processing time recorded per application and shown on the dashboard SLA card |
-| NFR-08 Immutability & audit | `finalize` locks an evaluation (SHA-256 content hash); `audit_logs` records every sensitive action |
-| NFR-09 PDPL / GDPR | consent on the applicant portal, right-to-erasure endpoint (`DELETE /api/candidates/<id>`) |
-| Domain: advisory only | recommendation labels + disclaimer on every report; humans set hiring stages |
+| **FR-13** Account registration & verification | `api/auth.py`: candidate (with CV) / company sign-up, email verification, password reset (`services/tokens.py`) |
+| **FR-14** Candidate profile & CV | `api/me.py`: profile, CV upload/replace (`services/cv.py`, **no AI**), parsed profile read-only, account erasure |
+| **FR-15** Job board & application | `api/public.py`, `api/me.py::apply`: one click; the AI runs here |
+| **FR-16** Application tracking | `application_events` timeline, `services/candidate_view.py` (candidate-safe allow-list) |
+| **FR-17** Notifications | `services/notify.py` (in-app + email), `services/mailer.py` (SMTP / outbox), `api/notifications.py` |
+| **FR-18** Interview scheduling | `api/interviews.py` + candidate confirm / request another time in `api/me.py`; `.ics` invites |
+| **FR-19** Multi-company tenancy | `companies` table, admin approval (`api/companies.py`), `scope_company()` isolation |
+| NFR-06 Maintainability (≥ 80 % coverage) | **86 %** statement coverage (`pytest --cov=app`) |
+| NFR-08 Immutability & audit | finalized evaluations are hashed and can't be deleted by staff; the audit log carries `company_id` |
+| NFR-09 PDPL / GDPR | consent at registration; `DELETE /api/me` erases everything (erasure overrides finalization; the audit keeps only hashes) |
 
 ### ERD → tables
-`users`, `job_postings`, `candidates`, `applications`, `evaluation_reports`, `skill_profiles`, `market_benchmarks` (Report Table 8) + `audit_logs`, `system_settings`.
+`users`, `companies`, `job_postings`, `candidates`, `applications`, `application_events`, `evaluation_reports`,
+`skill_profiles`, `market_benchmarks`, `interviews`, `notifications`, `email_outbox`, `audit_logs`, `system_settings`.
 
-### LLM fallback
-If Ollama is unreachable, a deterministic engine (keyword + semantic-implication rules, experience/education extraction) produces the same JSON structure so the pipeline never stops. The active engine is shown in the header and stored on every evaluation. Disable with `LLM_FALLBACK=false`.
-
-## 5. Tests
+## 6. Tests
 
 ```bash
-cd backend && pytest -q        # 29 tests: 10 end-to-end API tests + 19 regression tests from the code review
-```
-See `docs/CODE_REVIEW.md` for the review findings and how each was fixed.
+cd backend
+pytest -q                                 # 115 tests on SQLite (about 4 minutes)
+pytest -q --cov=app --cov-report=term     # coverage report (86 % at v2)
 
-## 6. Project structure
+# The same suite on PostgreSQL: every test app gets its own throwaway database
+TEST_PG_SERVER=postgresql+psycopg2://postgres@127.0.0.1:5432/postgres \
+PG_TEST_ADMIN_URL=postgresql://postgres@127.0.0.1:5432/postgres pytest -q
+```
+
+| File | What it proves |
+|---|---|
+| `test_api.py`, `test_review_regressions.py` | the v1 behaviour and the v1.1 code-review fixes still hold |
+| `test_platform_isolation.py` | each company sees only its own data (every endpoint is tried with another company's ids); the admin sees no CVs; ranking is unchanged |
+| `test_platform_auth.py` | registration, verification, reset, login routing, the v1→v2 migration, rate limits |
+| `test_platform_candidate.py` | **no AI on CV upload**, AI once per CV version / once per job, candidate privacy, withdraw/re-apply, stage emails, erasure |
+| `test_platform_interviews.py` | timezone rules, confirm / reschedule / cancel, `.ics` invites, email-only invites for uploaded CVs |
+| `test_platform_notify.py` | outbox, SMTP success / failure, per-user notifications |
+| `test_platform_companies.py` | admin approval, company profile, analytics for both sides |
+| `test_postgres_upgrade.py` | a Supabase database created with the v1 `schema.sql` accepts candidate accounts after the upgrade |
+
+## 7. Project structure
 
 ```
-backend/
-  app/__init__.py          Flask app factory, SPA hosting, error handling
-  app/models.py            SQLAlchemy models (ERD)
-  app/api/                 auth+users, jobs, applications (+compare, candidates), reports, system, public
-  app/services/            llm_engine, pipeline, scoring, benchmark, reports, analytics, text_extraction, storage, audit
-  app/seed.py              demo data + CLI (seed, make-samples, create-admin)
-  tests/test_api.py
+backend/app/
+  models.py, migrations.py       ERD + additive v1→v2 upgrade
+  api/  auth (login, registration, users) · me (candidate) · jobs · applications · interviews · companies
+        notifications · reports · system · public
+  services/  llm_engine · pipeline · scoring · benchmark · reports · analytics · cv · tokens · mailer · notify
+             events · candidate_view · storage · text_extraction · audit
 frontend/src/
-  pages/                   13 screens from the Stitch designs (login, analytics, jobs, rubrics, upload,
-                           leaderboard, candidate verification, benchmark, reports, report dossier,
-                           settings, users, careers, status)
-  components/              Shell (header / nav / engine strip), UI kit
-supabase/schema.sql        tables + Row Level Security
-docker-compose.yml         api + ollama + model pull
+  pages/auth/   login, candidate & company registration, verify email, password reset
+  pages/me/     candidate dashboard, profile & CV, job board, job detail, applications, application detail
+  pages/        company pages (analytics, jobs, rubrics, upload, leaderboard, interviews, reports, …), notifications
+  pages/admin/  companies, email outbox
+  components/   Shell (staff/admin), CandidateShell, NotificationBell, StageTimeline, InterviewDialog, InterviewCard
+supabase/schema.sql              tables + RLS (idempotent, upgrades v1)
+docs/superpowers/                v2 design and implementation plan
 ```
 
-## 7. Main API endpoints (`/api`)
+## 8. Main API endpoints (`/api`)
 
-`POST /auth/login` · `GET /jobs` · `POST /jobs` · `PUT /jobs/:id` · `POST /jobs/:id/rescore` ·
-`POST /applications/upload` · `GET /applications?job_id=&min_score=&max_car=&q=` · `GET /applications/:id` ·
-`PATCH /applications/:id` · `POST /applications/:id/finalize` · `GET /compare?ids=` · `PUT /candidates/:id` ·
-`DELETE /candidates/:id` · `GET /reports` · `GET /reports/:id/pdf` · `GET /analytics?job_id=` ·
-`GET /settings` · `GET /engine-status` · `POST /settings/test-llm` · `GET /audit` · `GET /public/jobs` · `POST /public/apply` · `POST /public/status`
+**Accounts:** `POST /auth/login` · `POST /auth/register/candidate` · `POST /auth/register/company` ·
+`POST /auth/verify-email` · `POST /auth/resend-verification` · `POST /auth/forgot-password` · `POST /auth/reset-password`
 
-Hiring stages are never changed by the pipeline: re-scoring parks a human decision in `hold_status` and restores it.
+**Candidate:** `GET/PUT /me/profile` · `GET/POST /me/cv` · `DELETE /me` · `GET /me/jobs` · `POST /me/applications` ·
+`GET /me/applications[/:id]` · `POST /me/applications/:id/withdraw` · `POST /me/interviews/:id/confirm` ·
+`POST /me/interviews/:id/reschedule-request` · `GET /me/analytics`
+
+**Company:** `GET/PUT /company` · `GET/POST/PUT /jobs` · `POST /applications/upload` · `GET /applications?job_id=` ·
+`PATCH /applications/:id` · `POST /applications/:id/interviews` · `GET /interviews` · `PUT /interviews/:id` ·
+`POST /interviews/:id/cancel|complete|confirm` · `GET /compare` · `GET /reports` · `GET /analytics`
+
+**Admin:** `GET /admin/companies` · `POST /admin/companies/:id/approve|suspend` · `GET /admin/outbox` · `GET/POST /users` · `PUT /settings`
+
+**Everyone signed in:** `GET /notifications` · `GET /notifications/unread-count` · `POST /notifications/read`
+
+**Public:** `GET /public/jobs` · `GET /health`

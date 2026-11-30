@@ -12,8 +12,13 @@ PASSWORD = "Lires@2026"
 
 
 def build_app(tmp, file_db: bool = False, **overrides):
+    """TEST_PG_SERVER=postgresql+psycopg2://user@host:port/postgres runs the suite against Postgres: every test app
+    gets its own throwaway database (created here, dropped in teardown), mirroring SQLite's per-app isolation."""
     attrs = {"UPLOAD_DIR": tmp, **overrides}
-    if file_db:
+    pg = pg_database()
+    if pg:
+        attrs["SQLALCHEMY_DATABASE_URI"] = pg
+    elif file_db:
         attrs["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{tmp / 'test.db'}"
     Cfg = type("Cfg", (TestConfig,), attrs)
     app = create_app(Cfg)
@@ -26,8 +31,43 @@ def build_app(tmp, file_db: bool = False, **overrides):
 
 def teardown(c):
     with c.app.app_context():
+        url = str(db.engine.url.render_as_string(hide_password=False))
         db.session.remove()
         db.drop_all()
+        db.engine.dispose()
+    drop_pg_database(url)
+
+
+def _pg_admin():
+    import os
+
+    import sqlalchemy as sa
+    server = os.getenv("TEST_PG_SERVER")
+    return sa.create_engine(server, isolation_level="AUTOCOMMIT") if server else None
+
+
+def pg_database() -> str | None:
+    import uuid
+
+    import sqlalchemy as sa
+    admin = _pg_admin()
+    if admin is None:
+        return None
+    name = f"lires_t_{uuid.uuid4().hex[:10]}"
+    with admin.connect() as c:
+        c.execute(sa.text(f'CREATE DATABASE "{name}"'))
+    admin.dispose()
+    return admin.url.set(database=name).render_as_string(hide_password=False)
+
+
+def drop_pg_database(url: str):
+    import sqlalchemy as sa
+    admin = _pg_admin()
+    if admin is None or "/lires_t_" not in url:
+        return
+    with admin.connect() as c:
+        c.execute(sa.text(f'DROP DATABASE IF EXISTS "{url.rsplit("/", 1)[1]}" WITH (FORCE)'))
+    admin.dispose()
 
 
 @pytest.fixture(scope="module")
