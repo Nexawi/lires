@@ -34,13 +34,16 @@ def rerank_job(job_id: int) -> None:
 
 def _rerank(job_id: int) -> None:
     db.session.expire_all()
-    apps = (Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None))
+    apps = (Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None),
+                                     Application.status != "withdrawn", Application.hold_status.is_distinct_from("withdrawn"))
             .all())
     apps.sort(key=lambda a: (-(a.suitability_score or 0), a.cost_to_ability_ratio or 1e9, a.submitted_at))
     for i, a in enumerate(apps, start=1):
         a.rank = i
-    Application.query.filter(Application.job_id == job_id, Application.suitability_score.is_(None)) \
-        .update({"rank": None})
+    Application.query.filter(Application.job_id == job_id,
+                             db.or_(Application.suitability_score.is_(None), Application.status == "withdrawn",
+                                    Application.hold_status == "withdrawn")) \
+        .update({"rank": None}, synchronize_session=False)
     db.session.commit()
 
 

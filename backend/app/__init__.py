@@ -24,8 +24,8 @@ def create_app(config_class=Config) -> Flask:
     jwt.init_app(app)
     cors.init_app(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
 
-    from .api import applications, auth, jobs, notifications, public, reports, system
-    for bp in (auth.bp, jobs.bp, applications.bp, reports.bp, system.bp, public.bp, notifications.bp):
+    from .api import applications, auth, jobs, me, notifications, public, reports, system
+    for bp in (auth.bp, jobs.bp, applications.bp, reports.bp, system.bp, public.bp, notifications.bp, me.bp):
         app.register_blueprint(bp, url_prefix="/api")
 
     from .services.pipeline import make_engine_bundle

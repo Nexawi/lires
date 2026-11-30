@@ -108,20 +108,16 @@ def test_analytics(client):
 
 
 def test_public_portal(client):
+    """v2: the public board lists open jobs; applying and tracking need a candidate account."""
     jobs = client.get("/api/public/jobs").json["jobs"]
-    hr = next(j for j in jobs if j["code"] == "HRM-2026-003")
-    pdf = client.tmp / "salman.pdf"
-    write_pdf(resume_text(SAMPLES[2]), pdf)
-    form = {"job_id": str(hr["job_id"]), "name": "Salman Al-Khalifa", "email": "salman@example.bh",
-            "consent": "true", "expected_salary": "1100", "file": (open(pdf, "rb"), "salman.pdf")}
-    r = client.post("/api/public/apply", data=form, content_type="multipart/form-data")
-    assert r.status_code == 201, r.json
-    code = r.json["tracking_code"]
-    s = client.get(f"/api/public/status?code={code}&email=salman@example.bh").json
-    assert s["job_title"] == hr["title"] and "suitability_score" not in s
-    assert client.get(f"/api/public/status?code={code}&email=wrong@x.com").status_code == 404
-    form["file"] = (open(pdf, "rb"), "salman.pdf")
-    assert client.post("/api/public/apply", data=form, content_type="multipart/form-data").status_code == 409
+    assert jobs and all(j["company_name"] for j in jobs)
+    h = token(client, "candidate2@lires.bh")
+    r = client.post("/api/me/applications", headers=h, json={"job_id": jobs[0]["job_id"]})
+    assert r.status_code == 201
+    tracked = client.get("/api/me/applications", headers=h).json["items"]
+    assert any(a["application_id"] == r.json["application"]["application_id"] for a in tracked)
+    assert client.post("/api/me/applications", headers=h, json={"job_id": jobs[0]["job_id"]}).status_code == 409
+
 
 
 def test_candidate_verification_and_erasure(client):

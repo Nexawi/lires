@@ -21,6 +21,7 @@ from flask import current_app
 from ..extensions import db
 from ..models import HUMAN_STAGES, Application, Candidate, SkillProfile, cut, utcnow
 from .audit import audit
+from .events import record_event
 from .llm_engine import LLMEngine, recommendation_for, tier_for
 from .scoring import rerank_job, weighted_score
 from .storage import delete_file
@@ -122,6 +123,9 @@ def process_application(application_id: int, user_id: int | None = None):
     svc = services()
     engine: LLMEngine = svc["engine"]
     t0 = time.time()
+    first_time = app.evaluated_at is None  # re-scores don't re-notify the candidate
+    if first_time and not any(e.status == "processing" for e in app.events):
+        record_event(app, "processing")
     _stage(app, "Extracting resume text")
 
     try:
@@ -129,22 +133,36 @@ def process_application(application_id: int, user_id: int | None = None):
         if not cand.resume_text:
             cand.resume_text = extract_text(cand.resume_path)
             db.session.commit()
+        # Read the CV once: if the candidate replaces it mid-run, this run stays consistent with `version`.
+        text, version = cand.resume_text, cand.cv_version
 
-        # 1. semantic parsing (FR-02) — skipped for HR-verified profiles
-        if not cand.verified:
-            _stage(app, "LLM semantic parsing")
-            parsed = engine.parse_resume(cand.resume_text)
-            profile = {**parsed.data, "_engine": parsed.engine}
-            _apply_profile(cand, profile, keep_identity=(app.source == "portal"))
-            app = _dedupe(app)
-            cand = app.candidate
-        profile = cand.parsed_data_json or {}
+        # 1. semantic parsing (FR-02)
+        if cand.user_id is not None:
+            # registered candidate (v2): parsed once per CV version, identity is what they typed, never merged
+            if cand.parse_cv_version != version:
+                _stage(app, "LLM semantic parsing")
+                parsed = engine.parse_resume(text)
+                _apply_profile(cand, {**parsed.data, "_engine": parsed.engine}, keep_identity=True)
+                if cand.cv_version == version:  # not replaced while we were parsing
+                    cand.parse_cv_version, cand.parsed_at = version, utcnow()
+                db.session.commit()
+            profile = dict(cand.parsed_data_json or {})
+        else:
+            # company-uploaded CV (v1 behaviour) — skipped for HR-verified profiles
+            if not cand.verified:
+                _stage(app, "LLM semantic parsing")
+                parsed = engine.parse_resume(text)
+                profile = {**parsed.data, "_engine": parsed.engine}
+                _apply_profile(cand, profile, keep_identity=(app.source == "portal"))
+                app = _dedupe(app)
+                cand = app.candidate
+            profile = cand.parsed_data_json or {}
 
         # 2. evaluation against the job rubric (FR-04)
         _stage(app, "Scoring against rubric")
         job = app.job
         job_dict = job.to_dict(stats=False)
-        ev = engine.evaluate(profile, cand.resume_text, job_dict)
+        ev = engine.evaluate(profile, text, job_dict)
         score, breakdown = weighted_score(ev.data["criteria"], job_dict["criteria"])
 
         # 3. market benchmark + cost-to-ability ratio (FR-08, FR-09)
@@ -171,6 +189,9 @@ def process_application(application_id: int, user_id: int | None = None):
             "usage": ev.usage,
         }
         app.status = _finish_status(app)
+        app.cv_version = version
+        if app.status == "evaluated" and first_time:
+            record_event(app, "evaluated")
         app.evaluated_at = utcnow()
         app.processing_ms = int((time.time() - t0) * 1000)
         app.stage_note = "Completed"
@@ -194,7 +215,10 @@ def process_application(application_id: int, user_id: int | None = None):
         app.stage_note = "Completed — report pending (regenerate from the report page)"
         db.session.commit()
     audit("application.evaluated", "application", app.application_id, user_id,
-          score=app.suitability_score, engine=app.engine, ms=app.processing_ms)
+          score=app.suitability_score, engine=app.engine, ms=app.processing_ms, company_id=app.job.company_id)
+    if app.status != "withdrawn":
+        from .notify import on_evaluated
+        on_evaluated(app, first_time=first_time)
     return app
 
 
@@ -209,8 +233,15 @@ def _fail(application_id: int, msg: str, t0: float):
     app.hold_status = None
     app.error, app.stage_note = msg[:500], "Failed"
     app.processing_ms = int((time.time() - t0) * 1000)
+    first_failure = app.status == "failed" and not any(e.status == "failed" for e in app.events)
+    if first_failure:
+        record_event(app, "failed")
     db.session.commit()
-    audit("application.failed", "application", app.application_id, None, error=msg[:200])
+    audit("application.failed", "application", app.application_id, None, error=msg[:200],
+          company_id=app.job.company_id)
+    if first_failure:
+        from .notify import on_failed
+        on_failed(app)
     return app
 
 

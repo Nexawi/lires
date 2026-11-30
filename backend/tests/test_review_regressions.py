@@ -64,24 +64,22 @@ def test_duplicate_application_to_same_job_is_rejected_cleanly(client):
 
 
 def test_portal_applicant_name_is_not_overwritten_by_parser(client):
-    """Bug: the name typed by the applicant was replaced with whatever the parser guessed."""
-    pdf = client.tmp / "x.pdf"
-    write_pdf("CURRICULUM VITAE\nProfile\n" + resume_text(SAMPLES[2]).split("\n", 1)[1], pdf)
-    form = {"job_id": "3", "name": "Salman Bin Ahmed Al-Khalifa", "email": "sk@example.bh", "consent": "true",
-            "file": (open(pdf, "rb"), "cv.pdf")}
-    code = client.post("/api/public/apply", data=form, content_type="multipart/form-data").json["tracking_code"]
-    s = client.get(f"/api/public/status?code={code}&email=sk@example.bh").json
-    assert s["candidate_name"] == "Salman Bin Ahmed Al-Khalifa"
+    """v2 equivalent: the name a candidate typed at registration survives LLM parsing of their CV."""
+    h = login(client, "candidate2@lires.bh")
+    job = client.get("/api/me/jobs", headers=h).json["jobs"][0]
+    assert client.post("/api/me/applications", headers=h, json={"job_id": job["job_id"]}).status_code == 201
+    assert client.get("/api/me/profile", headers=h).json["profile"]["name"] == "Fatima Ali"
+
 
 
 def test_public_apply_is_rate_limited(client):
-    """Unauthenticated upload endpoint must not accept unlimited submissions from one client."""
-    codes = []
-    for i in range(12):
-        r = client.post("/api/public/apply", data={"job_id": "3", "name": "Spam Bot", "email": f"s{i}@x.io",
-                                                   "consent": "true"}, content_type="multipart/form-data")
-        codes.append(r.status_code)
-    assert 429 in codes
+    """v2 equivalent: applying is rate limited per account."""
+    client.app.config["RATE_LIMIT_APPLY"] = (1, 600)
+    h = login(client, "candidate2@lires.bh")
+    jobs = client.get("/api/me/jobs", headers=h).json["jobs"]
+    codes = [client.post("/api/me/applications", headers=h, json={"job_id": j["job_id"]}).status_code for j in jobs[:2]]
+    assert codes == [201, 429]
+
 
 
 def test_stuck_processing_applications_are_requeued_on_startup(client, tmp_path):
@@ -169,20 +167,19 @@ def test_c2_dedupe_preserves_existing_skills(client):
 
 
 def test_c2_portal_cannot_overwrite_existing_profile(client):
+    """v2 equivalent: a registered account using the same email as a company-held (verified) record never merges."""
     with client.app.app_context():
-        victim = Candidate.query.filter_by(name="Zainab Al-Mahmood").one()
-        email, title, cid = victim.email, victim.current_title, victim.candidate_id
-        victim.verified = True
-        db.session.commit()
-    pdf = client.tmp / "evil.pdf"
-    write_pdf("Mallory Hacker\nChief Hacker\n10 years Python React Docker AWS\nExpected salary: 9,000 BHD", pdf)
-    r = client.post("/api/public/apply", content_type="multipart/form-data", data={
-        "job_id": "2", "name": "Mallory Hacker", "email": email.upper(), "consent": "true",
-        "file": (open(pdf, "rb"), "evil.pdf")})
-    assert r.status_code == 201
+        held = Candidate.query.filter(Candidate.company_id.isnot(None)).first()
+        held.email, held.verified = "candidate2@lires.bh", True
+        held_name, held_id = held.name, held.candidate_id
+        from app.extensions import db as _db
+        _db.session.commit()
+    h = login(client, "candidate2@lires.bh")
+    job = client.get("/api/me/jobs", headers=h).json["jobs"][0]
+    assert client.post("/api/me/applications", headers=h, json={"job_id": job["job_id"]}).status_code == 201
     with client.app.app_context():
-        v = db.session.get(Candidate, cid)
-        assert v.current_title == title and v.name == "Zainab Al-Mahmood" and v.expected_salary != 9000
+        assert Candidate.query.get(held_id).name == held_name
+
 
 
 def test_i1_pdf_export_survives_markup_in_resume(client):
@@ -217,12 +214,14 @@ def test_i2_arabic_filename_is_accepted(client):
 
 
 def test_i7_portal_rejects_absurd_salary(client):
-    pdf = client.tmp / "s.pdf"
-    write_pdf(resume_text(SAMPLES[1]), pdf)
-    r = client.post("/api/public/apply", content_type="multipart/form-data", data={
-        "job_id": "1", "name": "Nadia K", "email": "nk@example.bh", "consent": "true", "expected_salary": "-500",
-        "file": (open(pdf, "rb"), "s.pdf")})
-    assert r.status_code == 400
+    """v2 equivalent: absurd salaries are rejected on apply and on the candidate's profile."""
+    h = login(client, "candidate2@lires.bh")
+    job = client.get("/api/me/jobs", headers=h).json["jobs"][0]
+    for bad in (-50, 5, 999999):
+        assert client.post("/api/me/applications", headers=h,
+                           json={"job_id": job["job_id"], "expected_salary": bad}).status_code == 400
+        assert client.put("/api/me/profile", headers=h, json={"expected_salary": bad}).status_code == 400
+
 
 
 def test_i8_manager_cannot_force_delete_job_with_finalized_evaluations(client):

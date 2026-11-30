@@ -8,6 +8,7 @@ from flask_jwt_extended import current_user
 from ..extensions import db
 from ..models import APPLICATION_STATUSES, Application, Candidate, JobPosting, SkillProfile, cut
 from ..services.audit import audit
+from ..services.events import record_event
 from ..services.benchmark import multi_level
 from ..services.pipeline import claim, claim_many, submit
 from ..services.reports import comparison_csv, download_headers, leaderboard_csv, upsert_report
@@ -163,35 +164,61 @@ def get_application(aid):
 def update_application(aid):
     app = get_scoped_or_404(Application, aid)
     b = request.get_json(silent=True) or {}
+    changed = None
     if "status" in b:
         if current_user.role not in MANAGERS:
             return err("Only HR Managers can change the hiring stage", 403)
-        if b["status"] not in APPLICATION_STATUSES:
-            return err("Invalid status")
+        problem = _stage_problem(app, b["status"])
+        if problem:
+            return err(*problem)
         old = app.status
-        app.status = b["status"]
+        if old != b["status"]:
+            app.status = b["status"]
+            record_event(app, app.status, current_user.user_id)
+            changed = (old, app.status)
         audit("application.status", "application", aid, current_user.user_id, old=old, new=app.status, commit=False)
     if "notes" in b:
         app.notes = str(b["notes"])[:4000]
         audit("application.notes", "application", aid, current_user.user_id, commit=False)
     db.session.commit()
+    if changed:
+        from ..services.notify import on_stage_changed
+        on_stage_changed(app, *changed)
     return jsonify(application=app.to_dict())
+
+
+def _stage_problem(app: Application, new: str):
+    if new not in APPLICATION_STATUSES or new in ("processing", "received"):
+        return ("Invalid status",)
+    if new == "withdrawn":
+        return ("Only the candidate can withdraw an application",)
+    if app.status == "withdrawn" or app.hold_status == "withdrawn":
+        return ("The candidate withdrew this application", 409)
+    return None
 
 
 @bp.post("/applications/bulk-status")
 @roles(*MANAGERS)
 def bulk_status():
     b = request.get_json(silent=True) or {}
-    if b.get("status") not in APPLICATION_STATUSES:
+    if b.get("status") not in APPLICATION_STATUSES or b["status"] in ("processing", "received", "withdrawn"):
         return err("Invalid status")
     apps = scope_company(Application.query.filter(Application.application_id.in_(b.get("ids") or [])),
                          Application).all()
+    changed = []
     for x in apps:
+        if x.status == "withdrawn" or x.hold_status == "withdrawn" or x.status == b["status"]:
+            continue
+        changed.append((x, x.status))
         x.status = b["status"]
+        record_event(x, x.status, current_user.user_id)
     db.session.commit()
+    from ..services.notify import on_stage_changed
+    for x, old in changed:
+        on_stage_changed(x, old, x.status)
     audit("application.bulk_status", "application", None, current_user.user_id,
           ids=[x.application_id for x in apps], status=b["status"])
-    return jsonify(updated=len(apps))
+    return jsonify(updated=len(changed))
 
 
 @bp.post("/applications/<int:aid>/reevaluate")
