@@ -41,9 +41,17 @@ describe it, with tests proving it.
 - Automated notifications: in-app + email (SMTP when configured, outbox always).
 - Tests that prove tenant isolation, the "AI only on apply" rule, notifications and the interview flow.
 
+**Extended goals (added by Ebrahim on review; detailed in §5.13, delivered in Phase 2)**
+- Messaging chat between candidate and company (per application).
+- Multi-language UI: English and Arabic (right-to-left).
+- Calendar sync for interviews (Google Calendar / Outlook).
+- Mobile apps.
+- SMS / WhatsApp notifications.
+- Payments / subscriptions for companies.
+
 **Non-goals**
-- Payments/subscriptions, messaging chat between candidate and company, calendar sync (Google/Outlook API),
-  mobile apps, SMS/WhatsApp, multi-language UI.
+- Video interviewing inside LIRES, AI chat-bots talking to candidates, and job-board syndication (posting to
+  LinkedIn/Indeed).
 
 **Anti-goals (a failure even if it "works")**
 - Any company can see another company's jobs, applicants, reports or analytics.
@@ -315,6 +323,25 @@ interview). All verified, password `Lires@2026`. `SEED_DEMO` stays opt-in.
   cancel; withdraw; delete-my-account erases files and rows.
 - `pytest-cov` coverage report (for NFR-06 in Chapter 6).
 - Frontend: `tsc` + build; browser smoke test of both journeys.
+
+### 5.13 Extended goals (Phase 2)
+
+Phase 1 is §5.1–5.12. Phase 2 adds the following on top of it. Every external service sits behind a provider
+adapter and works in a **demo mode with no account** (messages are written to the outbox), the same way
+email does. Real sending needs only keys in `.env`.
+
+| Goal | What gets built | Needs from Ebrahim for real use |
+|---|---|---|
+| **Messaging** | `conversations` (one per application) + `messages` tables; chat panel on the candidate's application page and in the company's leaderboard drawer; unread badges; new message → in-app + email notification (throttled: at most one email per conversation per 15 min). Company-uploaded applicants without an account can't chat. Messages are erased with the account. | nothing |
+| **English + Arabic UI** | `react-i18next` with `en`/`ar` resource files for all UI text; language switch in the header, saved on the user (`users.locale`); `dir="rtl"` layout with Tailwind logical properties; emails sent in the recipient's language. The AI evaluation text itself stays English (domain requirement in §3.3.3). | nothing |
+| **Calendar sync** | Level 1 (always on): the `.ics` file plus "Add to Google Calendar" and "Add to Outlook" links in the invite. Level 2 (when configured): OAuth "Connect Google Calendar / Microsoft Outlook" for company staff; scheduling, rescheduling and cancelling an interview creates, updates or deletes the event on the interviewer's calendar and invites the candidate's email. Tokens are stored encrypted. | a Google Cloud OAuth client and/or a Microsoft Entra app registration |
+| **Mobile apps** | The React app becomes an installable **PWA** (manifest, service worker, offline shell, mobile layouts for both areas), plus web push for notifications. A **Capacitor** project wraps the same build into Android and iOS apps. | Android Studio to build the APK; a Mac + Apple developer account for iOS; store accounts to publish |
+| **SMS / WhatsApp** | `sms` and `whatsapp` channels in `notify()` via **Twilio** (one provider for both); candidates add a phone number and choose their channels; used for interview invites, reschedules and stage changes (short text + link). | a Twilio account and keys (plus WhatsApp sender approval) |
+| **Payments / subscriptions** | Company plans (Free: 2 open jobs, 50 AI evaluations/month; Pro and Business with higher limits), enforced on opening jobs and on evaluations. Checkout + webhook + billing page via **Stripe** (test mode works without a business), with a `PaymentProvider` interface so **Tap Payments** (Bahrain/GCC, BenefitPay) can be added. Invoices listed on the billing page; the admin sees subscriptions. Candidates never pay. | Stripe test keys (free); a live merchant account to take real money |
+
+Phase 2 tests: chat access control (only that application's candidate and company); RTL rendering
+smoke test; `.ics` + calendar-link content; calendar/SMS/payment adapters tested with fakes; plan limits
+enforced; webhook signature checked.
 
 ## 6. Left to the builder
 
