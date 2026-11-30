@@ -47,6 +47,7 @@ describe it, with tests proving it.
 - Calendar sync for interviews (Google Calendar / Outlook).
 - Mobile apps.
 - SMS / WhatsApp notifications.
+- AI hosted in the cloud instead of locally (Ollama becomes optional).
 - Payments / subscriptions for companies.
 
 **Phase 3 goals (added by Ebrahim on review; detailed in §5.14)**
@@ -68,7 +69,8 @@ describe it, with tests proving it.
 ## 3. Constraints
 
 - Keep the stack: Flask 3 + SQLAlchemy, React 18 + TS + Vite + Tailwind (Stitch "Executive Precision"
-  tokens), Ollama with heuristic fallback, Supabase Postgres with SQLite fallback.
+  tokens), heuristic fallback, Supabase Postgres with SQLite fallback. LLM: Ollama in Phase 1, cloud provider from
+  Phase 2 (§5.13).
 - Existing databases must upgrade in place (additive migration in `_migrate`, matching `supabase/schema.sql`).
 - All 29 existing tests keep passing (updated only where v2 deliberately changes behaviour, e.g. the
   anonymous portal), plus new tests.
@@ -341,6 +343,7 @@ email does. Real sending needs only keys in `.env`.
 | **Calendar sync** | Level 1 (always on): the `.ics` file plus "Add to Google Calendar" and "Add to Outlook" links in the invite. Level 2 (when configured): OAuth "Connect Google Calendar / Microsoft Outlook" for company staff; scheduling, rescheduling and cancelling an interview creates, updates or deletes the event on the interviewer's calendar and invites the candidate's email. Tokens are stored encrypted. | a Google Cloud OAuth client and/or a Microsoft Entra app registration |
 | **Mobile apps** | The React app becomes an installable **PWA** (manifest, service worker, offline shell, mobile layouts for both areas), plus web push for notifications. A **Capacitor** project wraps the same build into Android and iOS apps. | Android Studio to build the APK; a Mac + Apple developer account for iOS; store accounts to publish |
 | **SMS / WhatsApp** | `sms` and `whatsapp` channels in `notify()` via **Twilio** (one provider for both); candidates add a phone number and choose their channels; used for interview invites, reschedules and stage changes (short text + link). | a Twilio account and keys (plus WhatsApp sender approval) |
+| **Cloud-hosted AI (replaces local Ollama)** | A new `LLMProvider` layer in `llm_engine.py` with one **OpenAI-compatible** client, so OpenAI (GPT-4o / GPT-4o-mini), OpenRouter, Groq, Azure OpenAI and similar providers all work by changing `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env`. Default: OpenAI `gpt-4o-mini` with JSON-schema structured output (the same parse and evaluate schemas as today, so **scores and ranking work exactly the same way**). The heuristic fallback stays for outages, and Ollama stays as an optional "local" provider for offline development. Cloud-specific additions: timeouts, retries with backoff and a per-minute rate limit; the token usage and cost of every call stored on the evaluation (already recorded as `usage`) and summed per company on the admin page and the company billing page; a monthly spend cap that pauses AI evaluations (applications wait in the queue and the company is notified) instead of failing them. Privacy: email and phone are still redacted before the CV is sent; consent wording at registration names the AI provider as a data processor; the CV is still sent only when applying. The Phase 3 assistant uses the same provider. This matches the report's original design (GPT-4o in Chapter 3). | an API key from the chosen provider (OpenAI or OpenRouter) and a spending limit set in its dashboard |
 | **Payments / subscriptions** | Company plans (Free: 2 open jobs, 50 AI evaluations/month; Pro and Business with higher limits), enforced on opening jobs and on evaluations. Checkout + webhook + billing page via **Stripe** (test mode works without a business), with a `PaymentProvider` interface so **Tap Payments** (Bahrain/GCC, BenefitPay) can be added. Invoices listed on the billing page; the admin sees subscriptions. Candidates never pay. | Stripe test keys (free); a live merchant account to take real money |
 
 Phase 2 tests: chat access control (only that application's candidate and company); RTL rendering
