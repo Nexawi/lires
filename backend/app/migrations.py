@@ -24,6 +24,7 @@ COLUMNS = {
     },
     "job_postings": {"company_id": "INTEGER REFERENCES companies(company_id)"},
     "audit_logs": {"company_id": "INTEGER REFERENCES companies(company_id) ON DELETE SET NULL"},
+    "notifications": {"related_entity": "VARCHAR(40)", "related_id": "INTEGER"},
 }
 
 

@@ -112,8 +112,11 @@ def erase_me():
     cand = Candidate.query.filter_by(user_id=user.user_id).first()
     per_company: dict[int, dict] = {}
     jobs: set[int] = set()
+    app_ids, iv_ids = [], []
     if cand is not None:
         for a in cand.applications:
+            app_ids.append(a.application_id)
+            iv_ids += [i.interview_id for i in a.interviews]
             jobs.add(a.job_id)
             row = per_company.setdefault(a.job.company_id, {"applications": 0, "finalized_hashes": []})
             row["applications"] += 1
@@ -126,6 +129,12 @@ def erase_me():
         cid = None
     Notification.query.filter_by(user_id=user.user_id).delete(synchronize_session=False)
     EmailOutbox.query.filter_by(to_user_id=user.user_id).delete(synchronize_session=False)
+    # ...and every message to company staff that names them (new applicant, scored, withdrew, interview replies)
+    for model in (Notification, EmailOutbox):
+        model.query.filter(db.or_(
+            db.and_(model.related_entity == "application", model.related_id.in_(app_ids or [-1])),
+            db.and_(model.related_entity == "interview", model.related_id.in_(iv_ids or [-1])),
+        )).delete(synchronize_session=False)
     uid = user.user_id
     db.session.delete(user)
     db.session.commit()
@@ -259,7 +268,7 @@ def withdraw(aid):
     notify(company_staff(app.job.company_id), "application.withdrawn",
            f"{app.candidate.name} withdrew from {app.job.title}",
            f"{app.candidate.name} withdrew their application for {app.job.title} ({app.job.code}).",
-           f"/candidates/{app.candidate_id}", email=False)
+           f"/candidates/{app.candidate_id}", email=False, related=("application", aid))
     db.session.refresh(app)
     return jsonify(application=candidate_application_view(app, detail=True))
 

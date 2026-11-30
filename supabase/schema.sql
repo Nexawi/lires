@@ -233,6 +233,8 @@ create table if not exists notifications (
   created_at      timestamp not null default now()
 );
 create index if not exists ix_notifications_user_id on notifications(user_id);
+alter table notifications add column if not exists related_entity varchar(40);
+alter table notifications add column if not exists related_id     integer;
 
 create table if not exists email_outbox (
   email_id        serial primary key,

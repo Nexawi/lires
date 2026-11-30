@@ -227,6 +227,8 @@ def reevaluate(aid):
     app = get_scoped_or_404(Application, aid)
     if app.finalized:
         return err("Evaluation is finalized and immutable (NFR-08)", 409)
+    if "withdrawn" in (app.status, app.hold_status):
+        return err("The candidate withdrew this application", 409)
     if not claim(app, "Queued for re-evaluation"):
         return err("This application is already being processed", 409)
     audit("application.reevaluate", "application", aid, current_user.user_id)

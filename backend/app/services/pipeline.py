@@ -44,8 +44,8 @@ def services():
 def claim(app: Application, note: str = "Queued") -> bool:
     """Atomically move an application into 'processing' (compare-and-set on the current status).
     Returns False when it is already being processed or is finalized."""
-    if app.finalized or app.status == "processing":
-        return False
+    if app.finalized or app.status == "processing" or "withdrawn" in (app.status, app.hold_status):
+        return False  # a withdrawn application is never re-run: its CV must not go to the AI again
     old = app.status
     hold = old if old in HUMAN_STAGES else app.hold_status
     n = (Application.query
@@ -87,6 +87,9 @@ def recover_stuck() -> int:
     """Re-queue applications left in 'received'/'processing' by a restart or crash."""
     stuck = Application.query.filter(Application.status.in_(("received", "processing")),
                                      Application.finalized.is_(False)).all()
+    for a in [a for a in stuck if a.hold_status == "withdrawn"]:  # withdrawn mid-run: finish the withdrawal
+        a.status, a.hold_status, a.stage_note = "withdrawn", None, "Withdrawn"
+        stuck.remove(a)
     ids = [a.application_id for a in stuck]
     for a in stuck:
         a.stage_note = "Re-queued after restart"
@@ -142,11 +145,16 @@ def process_application(application_id: int, user_id: int | None = None):
             if cand.parse_cv_version != version:
                 _stage(app, "LLM semantic parsing")
                 parsed = engine.parse_resume(text)
-                _apply_profile(cand, {**parsed.data, "_engine": parsed.engine}, keep_identity=True)
-                if cand.cv_version == version:  # not replaced while we were parsing
+                profile = {**parsed.data, "_engine": parsed.engine}
+                # The CV may have been replaced while the LLM was reading the old one: only store this parse if
+                # the candidate still has the same CV (row locked on Postgres until the commit below).
+                db.session.refresh(cand, with_for_update=True)
+                if cand.cv_version == version:
+                    _apply_profile(cand, profile, keep_identity=True)
                     cand.parse_cv_version, cand.parsed_at = version, utcnow()
-                db.session.commit()
-            profile = dict(cand.parsed_data_json or {})
+                db.session.commit()  # otherwise `profile` is used for this run only (scored as CV `version`)
+            else:
+                profile = dict(cand.parsed_data_json or {})
         else:
             # company-uploaded CV (v1 behaviour) — skipped for HR-verified profiles
             if not cand.verified:
@@ -356,4 +364,6 @@ def make_engine_bundle(cfg) -> dict:
         "engine": LLMEngine(cfg),
         "bench": MarketBenchmarkService(cfg),
         "executor": ThreadPoolExecutor(max_workers=cfg["WORKERS"], thread_name_prefix="lires-pipeline"),
+        # email has its own workers so a slow SMTP server never delays AI evaluations
+        "mail_executor": ThreadPoolExecutor(max_workers=2, thread_name_prefix="lires-mail"),
     }

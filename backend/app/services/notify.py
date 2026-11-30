@@ -43,7 +43,9 @@ def notify(users: list[User], type: str, title: str, body: str, link: str | None
             if u is None or u.user_id in seen or not u.is_active:
                 continue
             seen.add(u.user_id)
-            db.session.add(Notification(user_id=u.user_id, type=type, title=title[:200], body=body, link=link))
+            db.session.add(Notification(user_id=u.user_id, type=type, title=title[:200], body=body, link=link,
+                                        related_entity=related[0] if related else None,
+                                        related_id=related[1] if related else None))
         db.session.commit()
         if email:
             for uid in seen:
@@ -116,7 +118,7 @@ def on_failed(app) -> None:
                f"in your profile, then apply again.", "/me/profile", related=("application", app.application_id))
     notify(company_staff(app.job.company_id), "application.failed",
            f"Evaluation failed for {app.candidate.name}", app.error or "The CV could not be processed.",
-           f"/candidates/{app.candidate_id}", email=False)
+           f"/candidates/{app.candidate_id}", email=False, related=("application", app.application_id))
 
 
 STAGE_MESSAGES = {

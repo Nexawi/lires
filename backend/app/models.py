@@ -408,6 +408,9 @@ class Notification(db.Model):
     link = db.Column(db.String(255))
     read_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+    # what the notification is about — lets erasure remove every mention of a candidate (PDPL)
+    related_entity = db.Column(db.String(40))
+    related_id = db.Column(db.Integer)
 
     def to_dict(self):
         return {"notification_id": self.notification_id, "type": self.type, "title": self.title,

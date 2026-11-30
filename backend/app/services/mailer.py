@@ -40,7 +40,7 @@ def queue_email(to_email: str, subject: str, text: str, html: str | None = None,
     if not app.config["ASYNC_PROCESSING"]:
         deliver(row.email_id)
         return row
-    app.extensions["lires"]["executor"].submit(_deliver_in_context, app, row.email_id)
+    app.extensions["lires"]["mail_executor"].submit(_deliver_in_context, app, row.email_id)
     return row
 
 
