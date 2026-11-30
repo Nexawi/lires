@@ -13,7 +13,8 @@ Ebrahim is moving to the **final product and the final CSC426 report**. The prod
 - Candidates register (with their CV), keep a profile, browse jobs, apply, watch their applications move
   through the pipeline, see analytics about themselves, and get notified (in-app and by email) of every change.
 - Companies post jobs, get notified about new applicants, see each applicant's AI score and whether they fit
-  the job, run analytics, and schedule interviews that are sent to the candidate by email and in-app.
+  the job, **see the ranking of all applicants for each of their jobs (the v1 ranking system, unchanged)**,
+  run analytics, and schedule interviews that are sent to the candidate by email and in-app.
 
 Ebrahim's own rules (fixed):
 
@@ -257,8 +258,19 @@ titles they applied to (from the existing market benchmark table), upcoming inte
 **Company analytics:** the v1 dashboard (distribution, funnel, skills heatmap, CAR frontier, batch
 comparison, SLA) scoped to the company, plus applicants per week and upcoming interviews.
 
-**Company applicant view:** v1 leaderboard/candidate/report pages, now also showing "Fit for this job:
-Recommended / Consider / Not recommended" prominently (the existing `recommendation`), and the interview panel.
+**Company applicant view:** the v1 leaderboard, candidate and report pages, now also showing "Fit for this
+job: Recommended / Consider / Not recommended" prominently (the existing `recommendation`), and the
+interview panel.
+
+**Ranking (kept exactly as v1, FR-05):** every job's applicants are ranked by suitability score
+(descending), with ties broken by the lower cost-to-ability ratio (`scoring.rerank_job`). The ranking is
+recomputed whenever an application in that job is evaluated, re-scored, withdrawn or deleted. Withdrawn,
+failed and unscored applications get no rank. The company sees it on the Leaderboard: rank column, sort by
+rank/score/CAR, filters, CSV export, rank and percentile in the report and comparison view. Rankings are
+**per job inside one company**: applicants are ranked only against other applicants to the same job, and
+companies never see each other's rankings. Candidates never see their rank (see the candidate view).
+Test: ranking order and tie-break stay correct after the company scoping (existing ranking tests, plus
+a rank test for withdrawals).
 
 ### 5.9 Frontend structure
 
