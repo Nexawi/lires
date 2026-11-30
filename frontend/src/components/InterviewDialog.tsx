@@ -21,7 +21,8 @@ const localParts = (iso?: string) => {
 
 /** Schedule (applicationId) or reschedule (existing) an interview. */
 export function InterviewDialog({ open, onClose, applicationId, existing, candidateName, onDone }: {
-  open: boolean; onClose: () => void; applicationId?: number; existing?: Interview | null; candidateName?: string; onDone: () => void;
+  open: boolean; onClose: () => void; applicationId?: number; existing?: Interview | null; candidateName?: string;
+  onDone: (saved: Interview) => void;
 }) {
   const toast = useToast();
   const [f, setF] = useState({ date: "", time: "", duration_min: 45, mode: "onsite", location: "", meeting_link: "", interviewers: "", notes_to_candidate: "" });
@@ -42,10 +43,10 @@ export function InterviewDialog({ open, onClose, applicationId, existing, candid
     const { date, time, ...rest } = f;
     const body = { ...rest, scheduled_at: toOffsetIso(date, time) };
     try {
-      if (existing) await api.put(`/interviews/${existing.interview_id}`, body);
-      else await api.post(`/applications/${applicationId}/interviews`, body);
+      const r = existing ? await api.put(`/interviews/${existing.interview_id}`, body)
+        : await api.post(`/applications/${applicationId}/interviews`, body);
       toast(existing ? "Interview rescheduled — the candidate has been notified" : "Interview scheduled — invitation sent");
-      onDone(); onClose();
+      onDone(r.data.interview); onClose();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
 

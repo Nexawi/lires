@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, download, errMsg } from "../api/client";
 import type { Application, Interview } from "../api/types";
@@ -254,7 +254,13 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
   const [busy, setBusy] = useState("");
   const [iv, setIv] = useState<Interview | null>(null);
   const [plan, setPlan] = useState(false);
-  const loadIv = () => api.get("/interviews?when=all").then((r) => setIv(r.data.items.find((x: Interview) => x.application_id === id && ["scheduled", "confirmed", "reschedule_requested"].includes(x.status)) || null));
+  const ivReq = useRef(0);
+  const loadIv = () => {  // only the latest request may update the panel (no stale responses)
+    const n = ++ivReq.current;
+    return api.get("/interviews?when=all").then((r) => {
+      if (n === ivReq.current) setIv(r.data.items.find((x: Interview) => x.application_id === id && ["scheduled", "confirmed", "reschedule_requested"].includes(x.status)) || null);
+    });
+  };
   useEffect(() => { setA(null); setIv(null); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); loadIv(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function stage(status: string) {
@@ -358,7 +364,7 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
               <button className="btn bg-secondary-container/20 hover:bg-secondary-container/30 text-secondary h-8 font-mono text-label-md" onClick={() => setPlan(true)}><Icon n="event_available" className="text-sm" />Schedule interview</button>
             )}
             <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={id} existing={iv} candidateName={c.name}
-              onDone={() => { loadIv(); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); onChanged(); }} />
+              onDone={(saved) => { ivReq.current++; setIv(saved); api.get(`/applications/${id}`).then((r) => setA(r.data.application)); onChanged(); }} />
             {can("manager") && a.suitability_score != null && a.status !== "withdrawn" && (
               <div className="grid grid-cols-3 gap-space-xs">
                 <button className="btn bg-surface-container hover:bg-surface-bright h-8 font-mono text-label-md" onClick={() => stage("hired")} disabled={!!busy}><Icon n="workspace_premium" className="text-sm" />Offer</button>

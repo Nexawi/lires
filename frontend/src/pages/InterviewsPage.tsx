@@ -56,7 +56,7 @@ export default function InterviewsPage() {
           })}
         </div>
       )}
-      <InterviewDialog open={!!edit} onClose={() => setEdit(null)} existing={edit} candidateName={edit?.candidate_name} onDone={load} />
+      <InterviewDialog open={!!edit} onClose={() => setEdit(null)} existing={edit} candidateName={edit?.candidate_name} onDone={() => load()} />
     </div>
   );
 }
