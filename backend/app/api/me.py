@@ -307,3 +307,10 @@ def request_reschedule(ivid):
           company_id=iv.application.job.company_id)
     on_interview_response(iv)
     return jsonify(interview=interview_view(iv))
+
+
+@bp.get("/me/analytics")
+@roles(*CANDIDATE)
+def my_analytics():
+    from ..services.analytics import candidate_dashboard
+    return jsonify(candidate_dashboard(_me(), current_app.extensions["lires"]["bench"]))

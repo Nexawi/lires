@@ -22,6 +22,64 @@ def _assessment(delta: float, prevalence: float) -> dict:
     return {"label": "Severe Talent Gap", "level": "critical"}
 
 
+def _weekly(apps, weeks: int = 8) -> list[dict]:
+    from datetime import timedelta
+    from ..models import utcnow
+    today = utcnow().date()
+    start = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)  # Monday, `weeks` weeks ago
+    rows = []
+    for i in range(weeks):
+        lo = start + timedelta(weeks=i)
+        hi = lo + timedelta(weeks=1)
+        y, w, _ = lo.isocalendar()
+        rows.append({"week": f"{y}-W{w:02d}", "start": lo.isoformat(),
+                     "count": sum(1 for a in apps if lo <= a.submitted_at.date() < hi)})
+    return rows
+
+
+def _upcoming(company_id: int, n: int = 5) -> list[dict]:
+    from ..models import ACTIVE_INTERVIEW, Interview, iso, utcnow
+    q = (Interview.query.join(Application).join(JobPosting)
+         .filter(JobPosting.company_id == company_id, Interview.status.in_(ACTIVE_INTERVIEW),
+                 Interview.scheduled_at >= utcnow()).order_by(Interview.scheduled_at.asc()).limit(n))
+    return [{"interview_id": i.interview_id, "scheduled_at": iso(i.scheduled_at), "status": i.status,
+             "candidate_name": i.application.candidate.name, "job_title": i.application.job.title,
+             "application_id": i.application_id, "candidate_id": i.application.candidate_id} for i in q]
+
+
+def candidate_dashboard(cand, bench) -> dict:
+    """The candidate's own analytics (design §5.8): no rank, CAR or anything about other candidates."""
+    from collections import Counter
+    from ..models import ACTIVE_INTERVIEW, utcnow
+    from .candidate_view import _stage, completeness, interview_view
+    from .events import STAGE_LABELS
+    apps = cand.applications
+    by_stage = Counter(STAGE_LABELS.get(_stage(a), _stage(a)) for a in apps)
+    scored = [a for a in apps if a.suitability_score is not None]
+    gaps = Counter(g.get("skill") for a in scored for g in (a.evaluation_json or {}).get("gaps", []) if g.get("skill"))
+    skills = {s.skill_name: s.proficiency_level for s in cand.skills}
+    market: dict[str, dict] = {}
+    for title in {a.job.title for a in apps}:
+        for name, m in bench.skill_benchmarks(title, list(skills)).items():
+            row = market.setdefault(name, {"skill": name, "you": skills.get(name), "market": m.market_avg_score,
+                                           "prevalence": m.prevalence})
+            row["market"] = max(row["market"] or 0, m.market_avg_score or 0)
+    upcoming = sorted((i for a in apps for i in a.interviews
+                       if i.status in ACTIVE_INTERVIEW and i.scheduled_at >= utcnow()), key=lambda i: i.scheduled_at)
+    return {
+        "completeness": completeness(cand),
+        "by_stage": dict(by_stage),
+        "scores": [{"application_id": a.application_id, "job_title": a.job.title, "company_name": a.job.company.name,
+                    "score": a.suitability_score, "tier": (a.evaluation_json or {}).get("tier")} for a in scored],
+        "avg_score": round(statistics.mean(a.suitability_score for a in scored), 1) if scored else None,
+        "top_gaps": [{"skill": k, "count": v} for k, v in gaps.most_common(5)],
+        "skills_vs_market": sorted(market.values(), key=lambda r: -(r["you"] or 0))[:8],
+        "upcoming_interviews": [{**interview_view(i), "job_title": i.application.job.title,
+                                 "company_name": i.application.job.company.name,
+                                 "application_id": i.application_id} for i in upcoming[:5]],
+    }
+
+
 def dashboard(job: JobPosting | None, company_id: int) -> dict:
     """Company dashboard. Every query is restricted to `company_id` (v2 tenant isolation)."""
     company_jobs = JobPosting.query.filter(JobPosting.company_id == company_id)
@@ -118,6 +176,8 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
                        "top_score": round(max(s), 1) if s else None,
                        "recommended": sum(1 for x in s if x >= (j.threshold or 75))})
 
-    return {"job": job.to_dict() if job else None, "kpis": kpis, "distribution": distribution,
+    kpis["platform_applicants"] = sum(1 for a in apps if a.source == "platform")
+    return {"job": job.to_dict() if job else None, "kpis": kpis,
+            "applicants_per_week": _weekly(apps), "upcoming_interviews": _upcoming(company_id), "distribution": distribution,
             "funnel": funnel, "skills_heatmap": heat, "advisory": advisory, "scatter": scatter,
             "top_candidates": [a.to_dict(with_eval=False) for a in top], "by_job": by_job}
