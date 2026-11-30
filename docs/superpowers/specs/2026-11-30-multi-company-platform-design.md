@@ -1,6 +1,6 @@
 # LIRES v2 — Multi-company recruitment platform (design)
 
-Date: 2026-11-30 · Author: Claude with Ebrahim · Status: draft for approval
+Date: 2026-11-30 · Author: Claude with Ebrahim · Status: approved by Ebrahim 2026-11-30 — build Phase 1 now; Phases 2–3 are Future Work in the CSC426 report
 
 ## 1. Intent and why
 
@@ -41,7 +41,7 @@ describe it, with tests proving it.
 - Automated notifications: in-app + email (SMTP when configured, outbox always).
 - Tests that prove tenant isolation, the "AI only on apply" rule, notifications and the interview flow.
 
-**Extended goals (added by Ebrahim on review; detailed in §5.13, delivered in Phase 2)**
+**Extended goals — Phase 2 (detailed in §5.13; Future Work for now, Ebrahim's decision)**
 - Messaging chat between candidate and company (per application).
 - Multi-language UI: English and Arabic (right-to-left).
 - Calendar sync for interviews (Google Calendar / Outlook).
@@ -50,7 +50,7 @@ describe it, with tests proving it.
 - AI hosted in the cloud instead of locally (Ollama becomes optional).
 - Payments / subscriptions for companies.
 
-**Phase 3 goals (added by Ebrahim on review; detailed in §5.14)**
+**Phase 3 goals (detailed in §5.14; Future Work for now)**
 - Video interviewing inside LIRES.
 - An AI assistant chat-bot for candidates.
 - Job-board syndication (LinkedIn / Indeed / Google Jobs).
@@ -163,10 +163,10 @@ mark existing users verified. Admin stays platform-level.
   application is scored against its own job. Then notify candidate + company.
 - **Replacing the CV later** does not change existing applications' scores (they keep the `cv_version` they
   were scored on). The profile page says so. The candidate can withdraw and re-apply if a job is still open.
-- **Who edits the parsed profile (Q1 — recommended default, awaiting Ebrahim):** the **CV is the source of
+- **Who edits the parsed profile (decided by Ebrahim):** the **CV is the source of
   truth for scoring**. Candidates edit only contact details (name, phone, location), expected salary and
   email preferences. The AI-parsed fields (title, experience, education, skills) are shown read-only.
-  To change them, the candidate uploads a new CV. That way a candidate can't inflate their own skills, and
+  To change them, the candidate re-uploads their CV (allowed at any time). That way a candidate can't inflate their own skills, and
   the score stays the AI's reading of the CV, as in v1. Companies see the profile read-only too, because
   it is shared across companies. For company-uploaded CVs (`candidates.company_id`), v1 HR verification
   works exactly as before.
@@ -202,7 +202,7 @@ mark existing users verified. Admin stays platform-level.
 - Erasure by a company (`DELETE /candidates/:id`): for company-uploaded records, v1 behaviour; for a
   registered candidate, it removes **that company's non-finalized applications** only. The person's account
   is theirs, and finalized records stay immutable for the company.
-- **Erasure vs immutability (Q2 — recommended default, awaiting Ebrahim):** when a candidate deletes their
+- **Erasure vs immutability (decided by Ebrahim: erasure wins):** when a candidate deletes their
   own account (`DELETE /me`), **the legal right to erasure wins over finalization** (PDPL/GDPR). Everything
   is deleted: CV file, profile, applications (finalized ones included), reports, interviews and
   notifications. The audit log keeps only the action, the candidate id, the count and the reports' content
@@ -330,7 +330,7 @@ interview). All verified, password `Lires@2026`. `SEED_DEMO` stays opt-in.
 - `pytest-cov` coverage report (for NFR-06 in Chapter 6).
 - Frontend: `tsc` + build; browser smoke test of both journeys.
 
-### 5.13 Extended goals (Phase 2)
+### 5.13 Extended goals (Phase 2 — Future Work in the report, not built now)
 
 Phase 1 is §5.1–5.12. Phase 2 adds the following on top of it. Every external service sits behind a provider
 adapter and works in a **demo mode with no account** (messages are written to the outbox), the same way
@@ -350,7 +350,7 @@ Phase 2 tests: chat access control (only that application's candidate and compan
 smoke test; `.ics` + calendar-link content; calendar/SMS/payment adapters tested with fakes; plan limits
 enforced; webhook signature checked.
 
-### 5.14 Phase 3
+### 5.14 Phase 3 (Future Work in the report, not built now)
 
 | Goal | What gets built | Needs from Ebrahim for real use |
 |---|---|---|
