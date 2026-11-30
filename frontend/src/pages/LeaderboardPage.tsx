@@ -29,6 +29,8 @@ export default function LeaderboardPage() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ items: Application[]; total: number } | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  // "Schedule interviews": one scheduling form per selected candidate, in turn
+  const [queue, setQueue] = useState<number[]>([]);
   const [drawerId, setDrawerId] = useState<number | null>(null);
   const manager = can("admin", "manager");
 
@@ -67,7 +69,11 @@ export default function LeaderboardPage() {
   const toggle = (id: number) => setSelected((s) => s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? (toast("Compare up to 4 candidates", "info"), s) : [...s, id]);
 
   async function bulk(st: string) {
-    try { await api.post("/applications/bulk-status", { ids: selected, status: st }); toast(`${selected.length} candidate(s) moved to ${STATUS[st].label}`); setSelected([]); load(); }
+    try {
+      const r = await api.post("/applications/bulk-status", { ids: selected, status: st });
+      toast(r.data.updated ? `${r.data.updated} candidate(s) moved to ${STATUS[st].label}` : "No changes — the selected candidates are already at that stage", r.data.updated ? "ok" : "info");
+      setSelected([]); load();
+    }
     catch (e) { toast(errMsg(e), "err"); }
   }
 
@@ -100,7 +106,8 @@ export default function LeaderboardPage() {
             <button className="btn-secondary" disabled={selected.length < 2} onClick={() => nav(`/benchmark?ids=${selected.join(",")}`)}>
               <Icon n="compare_arrows" className="text-primary" />Compare selected <span className="px-1.5 rounded bg-primary-container text-on-primary-container font-mono text-label-sm">{selected.length}/4</span></button>
             <button className="btn-secondary" onClick={() => download(`/applications/export.csv?job_id=${job.job_id}`, "leaderboard.csv")}><Icon n="file_download" />Export CSV</button>
-            {manager && <button className="btn-emerald" disabled={!selected.length} onClick={() => bulk("interview")}><Icon n="forward_to_inbox" />Move to interview ({selected.length})</button>}
+            {manager && <button className="btn-secondary" disabled={!selected.length} onClick={() => bulk("shortlisted")}><Icon n="star" />Shortlist ({selected.length})</button>}
+            <button className="btn-emerald" disabled={!selected.length} onClick={() => setQueue([...selected])}><Icon n="event_available" />Schedule interviews ({selected.length})</button>
           </>} />
 
         <div className="bg-surface-container p-space-md rounded-xl shadow-sm flex flex-col gap-space-sm">
@@ -223,6 +230,10 @@ export default function LeaderboardPage() {
         </div>
 
         {drawerId && <Drawer id={drawerId} threshold={job.threshold} onClose={() => setDrawerId(null)} onChanged={load} />}
+        <InterviewDialog open={queue.length > 0} applicationId={queue[0]}
+          candidateName={items.find((x) => x.application_id === queue[0])?.candidate?.name + (queue.length > 1 ? ` (${queue.length - 1} more after this)` : "")}
+          onClose={() => setQueue((q) => q.slice(1))}
+          onDone={() => { setSelected([]); load(); }} />
       </div>
     </div>
   );

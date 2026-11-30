@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, download, errMsg } from "../api/client";
 import type { ReportDoc } from "../api/types";
+import { InterviewDialog } from "../components/InterviewDialog";
 import { ErrorBox, Icon, Loading, Spinner, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { bhd, carTone, cls, dateTime, fmt, scoreTone, STATUS } from "../lib/format";
 
-const STAGES = [{ v: "interview", label: "Fast-Track Tech Interview" }, { v: "shortlisted", label: "Shortlist / HR Round" },
+const STAGES = [{ v: "interview", label: "Schedule Interview…" }, { v: "shortlisted", label: "Shortlist / HR Round" },
   { v: "hold", label: "Talent Pool / Hold" }, { v: "rejected", label: "Decline Candidate" }];
 
 export default function ReportDetailPage() {
@@ -16,6 +17,7 @@ export default function ReportDetailPage() {
   const [d, setD] = useState<ReportDoc | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState("");
+  const [plan, setPlan] = useState(false);
   const [error, setError] = useState("");
   const manager = can("admin", "manager");
 
@@ -208,12 +210,15 @@ export default function ReportDetailPage() {
               </div>
             </Article>
 
+            <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={aid} candidateName={r.header.candidate_name}
+              onDone={() => location.reload()} />
             <Article icon="how_to_reg" title="Hiring Committee Decision">
               {manager ? <>
                 <span className="label">Active evaluation stage</span>
                 <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-container-lowest rounded-lg">
                   {STAGES.map((st) => (
-                    <button key={st.v} disabled={!!busy} onClick={() => act(st.v, () => api.patch(`/applications/${aid}`, { status: st.v }), `Stage set: ${STATUS[st.v].label}`)}
+                    <button key={st.v} disabled={!!busy || (st.v === "interview" && app.status === "interview")}
+                      onClick={() => st.v === "interview" ? setPlan(true) : act(st.v, () => api.patch(`/applications/${aid}`, { status: st.v }), `Stage set: ${STATUS[st.v].label}`)}
                       className={cls("px-space-xs py-2 rounded text-center font-mono text-label-sm transition-all",
                         app.status === st.v ? "bg-primary-container text-on-primary-container font-bold shadow-sm" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high")}>{st.label}</button>
                   ))}

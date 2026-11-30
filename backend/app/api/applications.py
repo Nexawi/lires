@@ -192,6 +192,8 @@ def _stage_problem(app: Application, new: str):
         return ("Invalid status",)
     if new == "withdrawn":
         return ("Only the candidate can withdraw an application",)
+    if new == "interview" and app.status != "interview":
+        return ("Schedule an interview to move a candidate to the Interview stage (Leaderboard → Schedule interview)",)
     if app.status == "withdrawn" or app.hold_status == "withdrawn":
         return ("The candidate withdrew this application", 409)
     return None
@@ -203,6 +205,8 @@ def bulk_status():
     b = request.get_json(silent=True) or {}
     if b.get("status") not in APPLICATION_STATUSES or b["status"] in ("processing", "received", "withdrawn"):
         return err("Invalid status")
+    if b["status"] == "interview":
+        return err("Schedule an interview to move candidates to the Interview stage (use Schedule interviews)")
     apps = scope_company(Application.query.filter(Application.application_id.in_(b.get("ids") or [])),
                          Application).all()
     changed = []

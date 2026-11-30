@@ -36,7 +36,7 @@ export function InterviewDialog({ open, onClose, applicationId, existing, candid
       location: existing?.location || "", meeting_link: existing?.meeting_link || "", interviewers: existing?.interviewers || "",
       notes_to_candidate: existing?.notes_to_candidate || "" });
     setError("");
-  }, [open, existing]);
+  }, [open, existing, applicationId]);
 
   async function save() {
     setBusy(true); setError("");

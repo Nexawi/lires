@@ -106,3 +106,56 @@ def test_email_delivery_does_not_share_the_ai_pipeline_workers(c):
         ext["executor"], ext["mail_executor"] = old
         c.app.config.update(ASYNC_PROCESSING=False, SMTP_HOST="")
     assert submitted == {"pipeline": 0, "mail": 1}
+
+
+def test_simultaneous_applications_parse_the_cv_only_once(tmp_path, monkeypatch):
+    """Applying to several jobs at once must not parse the same CV once per application (slow on local LLMs)."""
+    import threading
+    import time
+    from tests.conftest import build_app
+    cl = build_app(tmp_path, file_db=True)
+    try:
+        calls = {"parse": 0}
+        real = LLMEngine.parse_resume
+
+        def slow_parse(self, text):
+            calls["parse"] += 1
+            time.sleep(0.5)  # a real model takes minutes; both workers must not both start parsing
+            return real(self, text)
+        monkeypatch.setattr(LLMEngine, "parse_resume", slow_parse)
+        with cl.app.app_context():
+            cand = Candidate.query.filter(Candidate.email == "candidate2@lires.bh", Candidate.user_id.isnot(None)).one()
+            jobs = [JobPosting.query.filter_by(code=c).one().job_id for c in ("BIA-2026-002", "FIN-2026-DA1")]
+            ids = []
+            for j in jobs:
+                a = Application(candidate_id=cand.candidate_id, job_id=j, status="processing", source="platform")
+                db.session.add(a)
+                db.session.commit()
+                ids.append(a.application_id)
+
+        def run(aid):
+            with cl.app.app_context():
+                from app.services.pipeline import process_application
+                process_application(aid)
+                db.session.remove()
+        threads = [threading.Thread(target=run, args=(i,)) for i in ids]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert calls["parse"] == 1
+        with cl.app.app_context():
+            assert all(db.session.get(Application, i).suitability_score is not None for i in ids)
+    finally:
+        teardown(cl)
+
+
+def test_interview_stage_only_through_scheduling(c):
+    """Setting 'interview' as a plain stage left candidates at 'Interview' with no date, place or invite."""
+    h = token(c, "candidate2@lires.bh")
+    aid = c.post("/api/me/applications", headers=h, json={"job_id": job_id(c, "BIA-2026-002")}).json["application"]["application_id"]
+    gt = token(c, "manager@lires.bh")
+    r = c.patch(f"/api/applications/{aid}", headers=gt, json={"status": "interview"})
+    assert r.status_code == 400 and "Schedule" in r.json["error"]
+    r = c.post("/api/applications/bulk-status", headers=gt, json={"ids": [aid], "status": "interview"})
+    assert r.status_code == 400 and "Schedule" in r.json["error"]
+    with c.app.app_context():
+        assert db.session.get(Application, aid).status == "evaluated"

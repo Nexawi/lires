@@ -13,7 +13,9 @@ Invariants (from the code review):
 from __future__ import annotations
 
 import logging
+import threading
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from flask import current_app
@@ -141,20 +143,11 @@ def process_application(application_id: int, user_id: int | None = None):
 
         # 1. semantic parsing (FR-02)
         if cand.user_id is not None:
-            # registered candidate (v2): parsed once per CV version, identity is what they typed, never merged
-            if cand.parse_cv_version != version:
-                _stage(app, "LLM semantic parsing")
-                parsed = engine.parse_resume(text)
-                profile = {**parsed.data, "_engine": parsed.engine}
-                # The CV may have been replaced while the LLM was reading the old one: only store this parse if
-                # the candidate still has the same CV (row locked on Postgres until the commit below).
-                db.session.refresh(cand, with_for_update=True)
-                if cand.cv_version == version:
-                    _apply_profile(cand, profile, keep_identity=True)
-                    cand.parse_cv_version, cand.parsed_at = version, utcnow()
-                db.session.commit()  # otherwise `profile` is used for this run only (scored as CV `version`)
-            else:
-                profile = dict(cand.parsed_data_json or {})
+            # registered candidate (v2): parsed once per CV version, identity is what they typed, never merged.
+            # Applications started together wait for one parse instead of each sending the CV to the LLM.
+            with _parse_locks[cand.candidate_id]:
+                db.session.refresh(cand)
+                profile = _parse_registered(app, cand, engine, text, version)
         else:
             # company-uploaded CV (v1 behaviour) — skipped for HR-verified profiles
             if not cand.verified:
@@ -228,6 +221,26 @@ def process_application(application_id: int, user_id: int | None = None):
         from .notify import on_evaluated
         on_evaluated(app, first_time=first_time)
     return app
+
+
+_parse_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
+
+
+def _parse_registered(app: Application, cand: Candidate, engine: LLMEngine, text: str, version: int) -> dict:
+    """Profile for CV `version`: reuse a stored parse of that version, otherwise ask the LLM once."""
+    if cand.parse_cv_version == version and cand.cv_version == version:
+        return dict(cand.parsed_data_json or {})
+    _stage(app, "LLM semantic parsing")
+    parsed = engine.parse_resume(text)
+    profile = {**parsed.data, "_engine": parsed.engine}
+    # The CV may have been replaced while the LLM was reading the old one: only store this parse if the candidate
+    # still has the same CV (row locked on Postgres until the commit). Otherwise use it for this run only.
+    db.session.refresh(cand, with_for_update=True)
+    if cand.cv_version == version:
+        _apply_profile(cand, profile, keep_identity=True)
+        cand.parse_cv_version, cand.parsed_at = version, utcnow()
+    db.session.commit()
+    return profile
 
 
 def _fail(application_id: int, msg: str, t0: float):

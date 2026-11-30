@@ -1,0 +1,282 @@
+From 2bfdd8581c8c8e74483ca7222204b9835aa9a6d1 Mon Sep 17 00:00:00 2001
+From: Claude <claude@local>
+Date: Mon, 30 Nov 2026 22:54:49 +0300
+Subject: [PATCH] fix: 'Move to interview' now schedules interviews;
+ simultaneous applications share one CV parse
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Leaderboard bulk action opens the scheduling form for each selected candidate (was: bare stage change, no date/invite)
+- Report page 'Schedule Interview…' opens the same form
+- API refuses setting the Interview stage without scheduling (400 with guidance)
+- Bulk toast reports the real number of changed applications
+- Per-candidate parse lock: applying to several jobs at once parses the CV once, not once per application
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017tFqPxkw7yXbWSybmgvSvc
+---
+ backend/app/api/applications.py             |  4 ++
+ backend/app/services/pipeline.py            | 41 ++++++++++------
+ backend/tests/test_review_v2.py             | 53 +++++++++++++++++++++
+ frontend/src/components/InterviewDialog.tsx |  2 +-
+ frontend/src/pages/LeaderboardPage.tsx      | 15 +++++-
+ frontend/src/pages/ReportDetailPage.tsx     |  9 +++-
+ 6 files changed, 105 insertions(+), 19 deletions(-)
+
+diff --git a/backend/app/api/applications.py b/backend/app/api/applications.py
+index 12f005a..09e94db 100644
+--- a/backend/app/api/applications.py
++++ b/backend/app/api/applications.py
+@@ -192,6 +192,8 @@ def _stage_problem(app: Application, new: str):
+         return ("Invalid status",)
+     if new == "withdrawn":
+         return ("Only the candidate can withdraw an application",)
++    if new == "interview" and app.status != "interview":
++        return ("Schedule an interview to move a candidate to the Interview stage (Leaderboard → Schedule interview)",)
+     if app.status == "withdrawn" or app.hold_status == "withdrawn":
+         return ("The candidate withdrew this application", 409)
+     return None
+@@ -203,6 +205,8 @@ def bulk_status():
+     b = request.get_json(silent=True) or {}
+     if b.get("status") not in APPLICATION_STATUSES or b["status"] in ("processing", "received", "withdrawn"):
+         return err("Invalid status")
++    if b["status"] == "interview":
++        return err("Schedule an interview to move candidates to the Interview stage (use Schedule interviews)")
+     apps = scope_company(Application.query.filter(Application.application_id.in_(b.get("ids") or [])),
+                          Application).all()
+     changed = []
+diff --git a/backend/app/services/pipeline.py b/backend/app/services/pipeline.py
+index 21878c3..2e8509e 100644
+--- a/backend/app/services/pipeline.py
++++ b/backend/app/services/pipeline.py
+@@ -13,7 +13,9 @@ Invariants (from the code review):
+ from __future__ import annotations
+ 
+ import logging
++import threading
+ import time
++from collections import defaultdict
+ from concurrent.futures import ThreadPoolExecutor
+ 
+ from flask import current_app
+@@ -141,20 +143,11 @@ def process_application(application_id: int, user_id: int | None = None):
+ 
+         # 1. semantic parsing (FR-02)
+         if cand.user_id is not None:
+-            # registered candidate (v2): parsed once per CV version, identity is what they typed, never merged
+-            if cand.parse_cv_version != version:
+-                _stage(app, "LLM semantic parsing")
+-                parsed = engine.parse_resume(text)
+-                profile = {**parsed.data, "_engine": parsed.engine}
+-                # The CV may have been replaced while the LLM was reading the old one: only store this parse if
+-                # the candidate still has the same CV (row locked on Postgres until the commit below).
+-                db.session.refresh(cand, with_for_update=True)
+-                if cand.cv_version == version:
+-                    _apply_profile(cand, profile, keep_identity=True)
+-                    cand.parse_cv_version, cand.parsed_at = version, utcnow()
+-                db.session.commit()  # otherwise `profile` is used for this run only (scored as CV `version`)
+-            else:
+-                profile = dict(cand.parsed_data_json or {})
++            # registered candidate (v2): parsed once per CV version, identity is what they typed, never merged.
++            # Applications started together wait for one parse instead of each sending the CV to the LLM.
++            with _parse_locks[cand.candidate_id]:
++                db.session.refresh(cand)
++                profile = _parse_registered(app, cand, engine, text, version)
+         else:
+             # company-uploaded CV (v1 behaviour) — skipped for HR-verified profiles
+             if not cand.verified:
+@@ -230,6 +223,26 @@ def process_application(application_id: int, user_id: int | None = None):
+     return app
+ 
+ 
++_parse_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
++
++
++def _parse_registered(app: Application, cand: Candidate, engine: LLMEngine, text: str, version: int) -> dict:
++    """Profile for CV `version`: reuse a stored parse of that version, otherwise ask the LLM once."""
++    if cand.parse_cv_version == version and cand.cv_version == version:
++        return dict(cand.parsed_data_json or {})
++    _stage(app, "LLM semantic parsing")
++    parsed = engine.parse_resume(text)
++    profile = {**parsed.data, "_engine": parsed.engine}
++    # The CV may have been replaced while the LLM was reading the old one: only store this parse if the candidate
++    # still has the same CV (row locked on Postgres until the commit). Otherwise use it for this run only.
++    db.session.refresh(cand, with_for_update=True)
++    if cand.cv_version == version:
++        _apply_profile(cand, profile, keep_identity=True)
++        cand.parse_cv_version, cand.parsed_at = version, utcnow()
++    db.session.commit()
++    return profile
++
++
+ def _fail(application_id: int, msg: str, t0: float):
+     db.session.rollback()
+     app = db.session.get(Application, application_id)
+diff --git a/backend/tests/test_review_v2.py b/backend/tests/test_review_v2.py
+index 852c8b7..83cc2e9 100644
+--- a/backend/tests/test_review_v2.py
++++ b/backend/tests/test_review_v2.py
+@@ -106,3 +106,56 @@ def test_email_delivery_does_not_share_the_ai_pipeline_workers(c):
+         ext["executor"], ext["mail_executor"] = old
+         c.app.config.update(ASYNC_PROCESSING=False, SMTP_HOST="")
+     assert submitted == {"pipeline": 0, "mail": 1}
++
++
++def test_simultaneous_applications_parse_the_cv_only_once(tmp_path, monkeypatch):
++    """Applying to several jobs at once must not parse the same CV once per application (slow on local LLMs)."""
++    import threading
++    import time
++    from tests.conftest import build_app
++    cl = build_app(tmp_path, file_db=True)
++    try:
++        calls = {"parse": 0}
++        real = LLMEngine.parse_resume
++
++        def slow_parse(self, text):
++            calls["parse"] += 1
++            time.sleep(0.5)  # a real model takes minutes; both workers must not both start parsing
++            return real(self, text)
++        monkeypatch.setattr(LLMEngine, "parse_resume", slow_parse)
++        with cl.app.app_context():
++            cand = Candidate.query.filter(Candidate.email == "candidate2@lires.bh", Candidate.user_id.isnot(None)).one()
++            jobs = [JobPosting.query.filter_by(code=c).one().job_id for c in ("BIA-2026-002", "FIN-2026-DA1")]
++            ids = []
++            for j in jobs:
++                a = Application(candidate_id=cand.candidate_id, job_id=j, status="processing", source="platform")
++                db.session.add(a)
++                db.session.commit()
++                ids.append(a.application_id)
++
++        def run(aid):
++            with cl.app.app_context():
++                from app.services.pipeline import process_application
++                process_application(aid)
++                db.session.remove()
++        threads = [threading.Thread(target=run, args=(i,)) for i in ids]
++        [t.start() for t in threads]
++        [t.join() for t in threads]
++        assert calls["parse"] == 1
++        with cl.app.app_context():
++            assert all(db.session.get(Application, i).suitability_score is not None for i in ids)
++    finally:
++        teardown(cl)
++
++
++def test_interview_stage_only_through_scheduling(c):
++    """Setting 'interview' as a plain stage left candidates at 'Interview' with no date, place or invite."""
++    h = token(c, "candidate2@lires.bh")
++    aid = c.post("/api/me/applications", headers=h, json={"job_id": job_id(c, "BIA-2026-002")}).json["application"]["application_id"]
++    gt = token(c, "manager@lires.bh")
++    r = c.patch(f"/api/applications/{aid}", headers=gt, json={"status": "interview"})
++    assert r.status_code == 400 and "Schedule" in r.json["error"]
++    r = c.post("/api/applications/bulk-status", headers=gt, json={"ids": [aid], "status": "interview"})
++    assert r.status_code == 400 and "Schedule" in r.json["error"]
++    with c.app.app_context():
++        assert db.session.get(Application, aid).status == "evaluated"
+diff --git a/frontend/src/components/InterviewDialog.tsx b/frontend/src/components/InterviewDialog.tsx
+index 7417e60..a8f5985 100644
+--- a/frontend/src/components/InterviewDialog.tsx
++++ b/frontend/src/components/InterviewDialog.tsx
+@@ -36,7 +36,7 @@ export function InterviewDialog({ open, onClose, applicationId, existing, candid
+       location: existing?.location || "", meeting_link: existing?.meeting_link || "", interviewers: existing?.interviewers || "",
+       notes_to_candidate: existing?.notes_to_candidate || "" });
+     setError("");
+-  }, [open, existing]);
++  }, [open, existing, applicationId]);
+ 
+   async function save() {
+     setBusy(true); setError("");
+diff --git a/frontend/src/pages/LeaderboardPage.tsx b/frontend/src/pages/LeaderboardPage.tsx
+index 5fcc834..683fd3c 100644
+--- a/frontend/src/pages/LeaderboardPage.tsx
++++ b/frontend/src/pages/LeaderboardPage.tsx
+@@ -29,6 +29,8 @@ export default function LeaderboardPage() {
+   const [page, setPage] = useState(1);
+   const [data, setData] = useState<{ items: Application[]; total: number } | null>(null);
+   const [selected, setSelected] = useState<number[]>([]);
++  // "Schedule interviews": one scheduling form per selected candidate, in turn
++  const [queue, setQueue] = useState<number[]>([]);
+   const [drawerId, setDrawerId] = useState<number | null>(null);
+   const manager = can("admin", "manager");
+ 
+@@ -67,7 +69,11 @@ export default function LeaderboardPage() {
+   const toggle = (id: number) => setSelected((s) => s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? (toast("Compare up to 4 candidates", "info"), s) : [...s, id]);
+ 
+   async function bulk(st: string) {
+-    try { await api.post("/applications/bulk-status", { ids: selected, status: st }); toast(`${selected.length} candidate(s) moved to ${STATUS[st].label}`); setSelected([]); load(); }
++    try {
++      const r = await api.post("/applications/bulk-status", { ids: selected, status: st });
++      toast(r.data.updated ? `${r.data.updated} candidate(s) moved to ${STATUS[st].label}` : "No changes — the selected candidates are already at that stage", r.data.updated ? "ok" : "info");
++      setSelected([]); load();
++    }
+     catch (e) { toast(errMsg(e), "err"); }
+   }
+ 
+@@ -100,7 +106,8 @@ export default function LeaderboardPage() {
+             <button className="btn-secondary" disabled={selected.length < 2} onClick={() => nav(`/benchmark?ids=${selected.join(",")}`)}>
+               <Icon n="compare_arrows" className="text-primary" />Compare selected <span className="px-1.5 rounded bg-primary-container text-on-primary-container font-mono text-label-sm">{selected.length}/4</span></button>
+             <button className="btn-secondary" onClick={() => download(`/applications/export.csv?job_id=${job.job_id}`, "leaderboard.csv")}><Icon n="file_download" />Export CSV</button>
+-            {manager && <button className="btn-emerald" disabled={!selected.length} onClick={() => bulk("interview")}><Icon n="forward_to_inbox" />Move to interview ({selected.length})</button>}
++            {manager && <button className="btn-secondary" disabled={!selected.length} onClick={() => bulk("shortlisted")}><Icon n="star" />Shortlist ({selected.length})</button>}
++            <button className="btn-emerald" disabled={!selected.length} onClick={() => setQueue([...selected])}><Icon n="event_available" />Schedule interviews ({selected.length})</button>
+           </>} />
+ 
+         <div className="bg-surface-container p-space-md rounded-xl shadow-sm flex flex-col gap-space-sm">
+@@ -223,6 +230,10 @@ export default function LeaderboardPage() {
+         </div>
+ 
+         {drawerId && <Drawer id={drawerId} threshold={job.threshold} onClose={() => setDrawerId(null)} onChanged={load} />}
++        <InterviewDialog open={queue.length > 0} applicationId={queue[0]}
++          candidateName={items.find((x) => x.application_id === queue[0])?.candidate?.name + (queue.length > 1 ? ` (${queue.length - 1} more after this)` : "")}
++          onClose={() => setQueue((q) => q.slice(1))}
++          onDone={() => { setSelected([]); load(); }} />
+       </div>
+     </div>
+   );
+diff --git a/frontend/src/pages/ReportDetailPage.tsx b/frontend/src/pages/ReportDetailPage.tsx
+index 6791406..aca35bd 100644
+--- a/frontend/src/pages/ReportDetailPage.tsx
++++ b/frontend/src/pages/ReportDetailPage.tsx
+@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
+ import { Link, useParams } from "react-router-dom";
+ import { api, download, errMsg } from "../api/client";
+ import type { ReportDoc } from "../api/types";
++import { InterviewDialog } from "../components/InterviewDialog";
+ import { ErrorBox, Icon, Loading, Spinner, useToast } from "../components/ui";
+ import { useAuth } from "../lib/auth";
+ import { bhd, carTone, cls, dateTime, fmt, scoreTone, STATUS } from "../lib/format";
+ 
+-const STAGES = [{ v: "interview", label: "Fast-Track Tech Interview" }, { v: "shortlisted", label: "Shortlist / HR Round" },
++const STAGES = [{ v: "interview", label: "Schedule Interview…" }, { v: "shortlisted", label: "Shortlist / HR Round" },
+   { v: "hold", label: "Talent Pool / Hold" }, { v: "rejected", label: "Decline Candidate" }];
+ 
+ export default function ReportDetailPage() {
+@@ -16,6 +17,7 @@ export default function ReportDetailPage() {
+   const [d, setD] = useState<ReportDoc | null>(null);
+   const [notes, setNotes] = useState("");
+   const [busy, setBusy] = useState("");
++  const [plan, setPlan] = useState(false);
+   const [error, setError] = useState("");
+   const manager = can("admin", "manager");
+ 
+@@ -208,12 +210,15 @@ export default function ReportDetailPage() {
+               </div>
+             </Article>
+ 
++            <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={aid} candidateName={r.header.candidate_name}
++              onDone={() => location.reload()} />
+             <Article icon="how_to_reg" title="Hiring Committee Decision">
+               {manager ? <>
+                 <span className="label">Active evaluation stage</span>
+                 <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-container-lowest rounded-lg">
+                   {STAGES.map((st) => (
+-                    <button key={st.v} disabled={!!busy} onClick={() => act(st.v, () => api.patch(`/applications/${aid}`, { status: st.v }), `Stage set: ${STATUS[st.v].label}`)}
++                    <button key={st.v} disabled={!!busy || (st.v === "interview" && app.status === "interview")}
++                      onClick={() => st.v === "interview" ? setPlan(true) : act(st.v, () => api.patch(`/applications/${aid}`, { status: st.v }), `Stage set: ${STATUS[st.v].label}`)}
+                       className={cls("px-space-xs py-2 rounded text-center font-mono text-label-sm transition-all",
+                         app.status === st.v ? "bg-primary-container text-on-primary-container font-bold shadow-sm" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high")}>{st.label}</button>
+                   ))}
+-- 
+2.43.0
+
