@@ -5,15 +5,15 @@ from flask_jwt_extended import current_user
 from ..models import Application, Candidate, EvaluationReport
 from ..services.audit import audit
 from ..services.reports import download_headers, render_report_pdf, report_csv, upsert_report
-from .common import ANY, err, get_or_404, qint, roles
+from .common import STAFF, err, get_scoped_or_404, qint, roles, scope_company
 
 bp = Blueprint("reports", __name__)
 
 
 @bp.get("/reports")
-@roles(*ANY)
+@roles(*STAFF)
 def list_reports():
-    q = EvaluationReport.query.join(Application).join(Candidate)
+    q = scope_company(EvaluationReport.query, EvaluationReport).join(Application).join(Candidate)
     if request.args.get("job_id"):
         q = q.filter(Application.job_id == qint("job_id"))
     if request.args.get("q"):
@@ -34,15 +34,15 @@ def list_reports():
 
 
 @bp.get("/reports/<int:rid>")
-@roles(*ANY)
+@roles(*STAFF)
 def get_report(rid):
-    return jsonify(report=get_or_404(EvaluationReport, rid).to_dict())
+    return jsonify(report=get_scoped_or_404(EvaluationReport, rid).to_dict())
 
 
 @bp.post("/applications/<int:aid>/report")
-@roles(*ANY)
+@roles(*STAFF)
 def generate(aid):
-    app = get_or_404(Application, aid)
+    app = get_scoped_or_404(Application, aid)
     if app.suitability_score is None:
         return err("Candidate has not been evaluated yet")
     if app.finalized and app.report:
@@ -53,27 +53,27 @@ def generate(aid):
 
 
 @bp.get("/reports/<int:rid>/pdf")
-@roles(*ANY)
+@roles(*STAFF)
 def pdf(rid):
-    rep = get_or_404(EvaluationReport, rid)
+    rep = get_scoped_or_404(EvaluationReport, rid)
     audit("export.report_pdf", "report", rid, current_user.user_id)
     fname = f"LIRES_Report_{rep.application.candidate.name.replace(' ', '_')}_{rep.application.job.code}.pdf"
     return Response(render_report_pdf(rep), mimetype="application/pdf", headers=download_headers(fname))
 
 
 @bp.get("/reports/<int:rid>/csv")
-@roles(*ANY)
+@roles(*STAFF)
 def csv_export(rid):
-    rep = get_or_404(EvaluationReport, rid)
+    rep = get_scoped_or_404(EvaluationReport, rid)
     audit("export.report_csv", "report", rid, current_user.user_id)
     return Response(report_csv(rep), mimetype="text/csv",
                     headers=download_headers(f"LIRES_Report_{rid}.csv"))
 
 
 @bp.get("/reports/<int:rid>/json")
-@roles(*ANY)
+@roles(*STAFF)
 def json_export(rid):
-    rep = get_or_404(EvaluationReport, rid)
+    rep = get_scoped_or_404(EvaluationReport, rid)
     audit("export.report_json", "report", rid, current_user.user_id)
     import json
     return Response(json.dumps(rep.to_dict(), indent=2, default=str), mimetype="application/json",

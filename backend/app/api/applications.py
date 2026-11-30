@@ -14,7 +14,7 @@ from ..services.reports import comparison_csv, download_headers, leaderboard_csv
 from ..services.skills_catalog import canonicalize
 from ..services.storage import delete_file, push_to_supabase, save_upload
 from ..services.text_extraction import allowed_file, sniff_ok
-from .common import ANY, MANAGERS, err, get_or_404, qfloat, qint, roles
+from .common import MANAGERS, STAFF, company_id, err, get_scoped_or_404, qfloat, qint, roles, scope_company
 
 bp = Blueprint("applications", __name__)
 
@@ -48,7 +48,7 @@ def create_applications(job: JobPosting, files, user_id=None, source="recruiter"
         cand = Candidate(name=cut(pf.get("name") or stem.title(), 160) or "Unknown Candidate", resume_path=str(path),
                          resume_filename=original, storage_object=obj, consent=consent,
                          email=cut((pf.get("email") or "").lower(), 160), phone=cut(pf.get("phone"), 60),
-                         expected_salary=pf.get("expected_salary"))
+                         expected_salary=pf.get("expected_salary"), company_id=job.company_id)
         db.session.add(cand)
         db.session.flush()
         app = Application(candidate_id=cand.candidate_id, job_id=job.job_id, status="received",
@@ -61,9 +61,10 @@ def create_applications(job: JobPosting, files, user_id=None, source="recruiter"
 
 
 @bp.post("/applications/upload")
-@roles(*ANY)
+@roles(*STAFF)
 def upload():
-    job = db.session.get(JobPosting, qint("job_id", 0, request.form))
+    jid = qint("job_id", 0, request.form)
+    job = scope_company(JobPosting.query.filter(JobPosting.job_id == jid), JobPosting).first()
     if job is None:
         return err("Select a valid job posting")
     if job.status == "closed":
@@ -80,9 +81,9 @@ def upload():
 
 
 @bp.get("/applications")
-@roles(*ANY)
+@roles(*STAFF)
 def leaderboard():
-    q = Application.query.join(Candidate)
+    q = scope_company(Application.query.join(Candidate), Application)
     a = request.args
     job_id, min_score, max_car = qint("job_id"), qfloat("min_score"), qfloat("max_car")
     exp_min, exp_max = qfloat("exp_min"), qfloat("exp_max")
@@ -127,10 +128,10 @@ def leaderboard():
 
 
 @bp.get("/applications/poll")
-@roles(*ANY)
+@roles(*STAFF)
 def poll():
     ids = [int(i) for i in (request.args.get("ids") or "").split(",") if i.strip().isdigit()][:200]  # noqa
-    apps = Application.query.filter(Application.application_id.in_(ids)).all() if ids else []
+    apps = scope_company(Application.query.filter(Application.application_id.in_(ids)), Application).all() if ids else []
     return jsonify(items=[{"application_id": x.application_id, "status": x.status, "stage_note": x.stage_note,
                            "suitability_score": x.suitability_score, "rank": x.rank, "error": x.error,
                            "candidate_name": x.candidate.name, "candidate_id": x.candidate_id,
@@ -139,16 +140,16 @@ def poll():
 
 
 @bp.get("/applications/recent")
-@roles(*ANY)
+@roles(*STAFF)
 def recent():
-    apps = Application.query.order_by(Application.submitted_at.desc()).limit(40).all()
+    apps = scope_company(Application.query, Application).order_by(Application.submitted_at.desc()).limit(40).all()
     return jsonify(items=[x.to_dict(with_eval=False) for x in apps])
 
 
 @bp.get("/applications/<int:aid>")
-@roles(*ANY)
+@roles(*STAFF)
 def get_application(aid):
-    app = get_or_404(Application, aid)
+    app = get_scoped_or_404(Application, aid)
     d = app.to_dict()
     d["candidate"] = app.candidate.to_dict(full=True)
     d["job"] = app.job.to_dict(stats=True)
@@ -158,9 +159,9 @@ def get_application(aid):
 
 
 @bp.patch("/applications/<int:aid>")
-@roles(*ANY)
+@roles(*STAFF)
 def update_application(aid):
-    app = get_or_404(Application, aid)
+    app = get_scoped_or_404(Application, aid)
     b = request.get_json(silent=True) or {}
     if "status" in b:
         if current_user.role not in MANAGERS:
@@ -183,7 +184,8 @@ def bulk_status():
     b = request.get_json(silent=True) or {}
     if b.get("status") not in APPLICATION_STATUSES:
         return err("Invalid status")
-    apps = Application.query.filter(Application.application_id.in_(b.get("ids") or [])).all()
+    apps = scope_company(Application.query.filter(Application.application_id.in_(b.get("ids") or [])),
+                         Application).all()
     for x in apps:
         x.status = b["status"]
     db.session.commit()
@@ -193,9 +195,9 @@ def bulk_status():
 
 
 @bp.post("/applications/<int:aid>/reevaluate")
-@roles(*ANY)
+@roles(*STAFF)
 def reevaluate(aid):
-    app = get_or_404(Application, aid)
+    app = get_scoped_or_404(Application, aid)
     if app.finalized:
         return err("Evaluation is finalized and immutable (NFR-08)", 409)
     if not claim(app, "Queued for re-evaluation"):
@@ -208,7 +210,7 @@ def reevaluate(aid):
 @bp.post("/applications/<int:aid>/finalize")
 @roles(*MANAGERS)
 def finalize(aid):
-    app = get_or_404(Application, aid)
+    app = get_scoped_or_404(Application, aid)
     if app.suitability_score is None:
         return err("Only evaluated applications can be finalized")
     if not app.finalized:
@@ -223,9 +225,9 @@ def finalize(aid):
 @bp.delete("/applications/<int:aid>")
 @roles(*MANAGERS)
 def delete_application(aid):
-    app = get_or_404(Application, aid)
-    if app.finalized and current_user.role != "admin":
-        return err("Finalized evaluations can only be removed by a System Admin", 403)
+    app = get_scoped_or_404(Application, aid)
+    if app.finalized:
+        return err("Finalized evaluations are immutable and cannot be deleted (NFR-08)", 403)
     job_id = app.job_id
     audit("application.deleted", "application", aid, current_user.user_id, commit=False)
     db.session.delete(app)
@@ -236,9 +238,9 @@ def delete_application(aid):
 
 
 @bp.get("/applications/export.csv")
-@roles(*ANY)
+@roles(*STAFF)
 def export_leaderboard():
-    q = Application.query.filter(Application.suitability_score.isnot(None))
+    q = scope_company(Application.query.filter(Application.suitability_score.isnot(None)), Application)
     job_id = qint("job_id")
     if job_id is not None:
         q = q.filter(Application.job_id == job_id)
@@ -252,13 +254,13 @@ def export_leaderboard():
 def _compare_apps():
     ids = request.args.get("ids") or ",".join(str(i) for i in (request.get_json(silent=True) or {}).get("ids", []))
     id_list = [int(i) for i in ids.split(",") if i.strip().isdigit()][:4]
-    apps = Application.query.filter(Application.application_id.in_(id_list)).all()
+    apps = scope_company(Application.query.filter(Application.application_id.in_(id_list)), Application).all()
     apps.sort(key=lambda x: id_list.index(x.application_id))
     return apps
 
 
 @bp.route("/compare", methods=["GET", "POST"])
-@roles(*ANY)
+@roles(*STAFF)
 def compare():
     apps = [a for a in _compare_apps() if a.suitability_score is not None]
     if len(apps) < 2:
@@ -281,7 +283,7 @@ def compare():
 
 
 @bp.get("/compare/export.csv")
-@roles(*ANY)
+@roles(*STAFF)
 def compare_export():
     apps = _compare_apps()
     audit("export.comparison_csv", None, None, current_user.user_id, ids=[a.application_id for a in apps])
@@ -291,30 +293,38 @@ def compare_export():
 
 # ---------------- Candidate profile verification & data rights ----------------
 @bp.get("/candidates")
-@roles(*ANY)
+@roles(*STAFF)
 def list_candidates():
-    q = Candidate.query
+    q = scope_company(Candidate.query, Candidate)
     if request.args.get("q"):
         like = f"%{request.args['q']}%"
         q = q.filter(db.or_(Candidate.name.ilike(like), Candidate.email.ilike(like)))
     rows = q.order_by(Candidate.created_at.desc()).limit(200).all()
+    cid = company_id()
     return jsonify(items=[{**c.to_dict(), "applications": [a.to_dict(with_candidate=False, with_eval=False)
-                                                           for a in c.applications]} for c in rows])
+                                                           for a in _company_apps(c, cid)]} for c in rows])
+
+
+def _company_apps(c: Candidate, cid: int) -> list[Application]:
+    """A registered candidate may apply to several companies; each company sees only its own applications."""
+    return [a for a in c.applications if a.job and a.job.company_id == cid]
 
 
 @bp.get("/candidates/<int:cid>")
-@roles(*ANY)
+@roles(*STAFF)
 def get_candidate(cid):
-    c = get_or_404(Candidate, cid)
+    c = get_scoped_or_404(Candidate, cid)
     return jsonify(candidate={**c.to_dict(full=True),
-                              "applications": [a.to_dict(with_candidate=False) for a in c.applications]})
+                              "applications": [a.to_dict(with_candidate=False) for a in _company_apps(c, company_id())]})
 
 
 @bp.put("/candidates/<int:cid>")
-@roles(*ANY)
+@roles(*STAFF)
 def update_candidate(cid):
     """HR verification of the LLM-parsed profile; edited skills are stored with source='manual'."""
-    c = get_or_404(Candidate, cid)
+    c = get_scoped_or_404(Candidate, cid)
+    if c.user_id is not None:
+        return err("Registered candidates manage their own profile. Their parsed profile comes from their CV.", 403)
     b = request.get_json(silent=True) or {}
     sizes = {"name": 160, "email": 160, "phone": 60, "location": 120, "current_title": 160, "education": 200}
     for f, n in sizes.items():
@@ -361,14 +371,26 @@ def update_candidate(cid):
     if b.get("reevaluate"):
         submit(claim_many([a for a in c.applications if not a.finalized], "Queued after profile verification"))
     return jsonify(candidate={**c.to_dict(full=True),
-                              "applications": [a.to_dict(with_candidate=False) for a in c.applications]})
+                              "applications": [a.to_dict(with_candidate=False) for a in _company_apps(c, company_id())]})
 
 
 @bp.delete("/candidates/<int:cid>")
 @roles(*MANAGERS)
 def erase_candidate(cid):
     """Right to erasure (NFR-09, PDPL/GDPR): removes file, profile, skills, applications and reports."""
-    c = get_or_404(Candidate, cid)
+    c = get_scoped_or_404(Candidate, cid)
+    if c.user_id is not None:  # the person's account is theirs: remove only this company's (non-finalized) applications
+        mine = _company_apps(c, company_id())
+        gone = [a for a in mine if not a.finalized]
+        jobs = {a.job_id for a in gone}
+        for a in gone:
+            db.session.delete(a)
+        audit("candidate.applications_removed", "candidate", cid, current_user.user_id, commit=False, count=len(gone))
+        db.session.commit()
+        from ..services.scoring import rerank_job
+        for j in jobs:
+            rerank_job(j)
+        return jsonify(deleted_applications=len(gone), kept_finalized=len(mine) - len(gone))
     jobs = {a.job_id for a in c.applications}
     delete_file(c.resume_path, c.storage_object)
     audit("candidate.erased", "candidate", cid, current_user.user_id, commit=False, applications=len(c.applications))
@@ -381,9 +403,9 @@ def erase_candidate(cid):
 
 
 @bp.get("/candidates/<int:cid>/resume")
-@roles(*ANY)
+@roles(*STAFF)
 def download_resume(cid):
-    c = get_or_404(Candidate, cid)
+    c = get_scoped_or_404(Candidate, cid)
     if not c.resume_path or c.resume_path.startswith("supabase://") or not Path(c.resume_path).exists():
         return err("Resume file not available", 404)
     audit("candidate.resume_download", "candidate", cid, current_user.user_id)

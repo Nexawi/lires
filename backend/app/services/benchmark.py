@@ -17,7 +17,7 @@ from datetime import timedelta
 import requests
 
 from ..extensions import db
-from ..models import Application, MarketBenchmark, utcnow
+from ..models import Application, JobPosting, MarketBenchmark, utcnow
 
 REFERENCE_SOURCE = "LIRES GCC Reference Dataset 2026"
 
@@ -168,9 +168,12 @@ def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
     job = app.job
     score = app.suitability_score or 0
     batch = [a.suitability_score for a in job.applications if a.suitability_score is not None]
+    # FR-07 organisational level = this company's own history only (v2 tenant isolation)
+    company_jobs = db.session.query(JobPosting.job_id).filter(JobPosting.company_id == job.company_id)
     org = [s for (s,) in db.session.query(Application.suitability_score)
-           .filter(Application.suitability_score.isnot(None)).all()]
+           .filter(Application.suitability_score.isnot(None), Application.job_id.in_(company_jobs)).all()]
     org_hist = [a for a in Application.query.filter(Application.suitability_score.isnot(None),
+                                                    Application.job_id.in_(company_jobs),
                                                     Application.job_id != job.job_id).all()]
     batch_car = [a.cost_to_ability_ratio for a in job.applications if a.cost_to_ability_ratio]
     role = svc.role_benchmark(job.title)
@@ -197,7 +200,8 @@ def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
                            "delta": round((s.proficiency_level or 0) - (m.market_avg_score or 0), 1) if m else None,
                            "prevalence": m.prevalence if m else None})
 
-    other_apps = [a for a in app.candidate.applications if a.application_id != app.application_id]
+    other_apps = [a for a in app.candidate.applications
+                  if a.application_id != app.application_id and a.job and a.job.company_id == job.company_id]
     return {
         "local": {
             "rank": app.rank, "batch_size": len(batch), "percentile": _percentile(score, batch),

@@ -22,8 +22,10 @@ def _assessment(delta: float, prevalence: float) -> dict:
     return {"label": "Severe Talent Gap", "level": "critical"}
 
 
-def dashboard(job: JobPosting | None) -> dict:
-    q = Application.query
+def dashboard(job: JobPosting | None, company_id: int) -> dict:
+    """Company dashboard. Every query is restricted to `company_id` (v2 tenant isolation)."""
+    company_jobs = JobPosting.query.filter(JobPosting.company_id == company_id)
+    q = Application.query.filter(Application.job_id.in_([j.job_id for j in company_jobs]))
     if job is not None:
         q = q.filter(Application.job_id == job.job_id)
     apps = q.all()
@@ -65,7 +67,7 @@ def dashboard(job: JobPosting | None) -> dict:
     funnel = [{"stage": s, "hint": h, "count": c, "pct": round(100 * c / n, 1)} for s, h, c in funnel_counts]
 
     # skills heatmap vs market
-    jobs = [job] if job else JobPosting.query.all()
+    jobs = [job] if job else company_jobs.all()
     weight_by_skill: dict[str, float] = {}
     for j in jobs:
         for c in j.criteria_json or []:
@@ -109,7 +111,7 @@ def dashboard(job: JobPosting | None) -> dict:
     top = sorted(scored, key=lambda a: (-(a.suitability_score or 0), a.cost_to_ability_ratio or 1e9))[:5]
 
     by_job = []
-    for j in JobPosting.query.order_by(JobPosting.created_at.desc()).all():
+    for j in company_jobs.order_by(JobPosting.created_at.desc()).all():
         s = [a.suitability_score for a in j.applications if a.suitability_score is not None]
         by_job.append({"job_id": j.job_id, "code": j.code, "title": j.title, "applicants": len(j.applications),
                        "avg_score": round(statistics.mean(s), 1) if s else None,

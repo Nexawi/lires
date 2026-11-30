@@ -26,6 +26,8 @@ def roles(*allowed: str):
             verify_jwt_in_request()
             if current_user is None or not current_user.is_active:
                 return jsonify(error="Account disabled"), 403
+            if current_user.is_staff and (current_user.company is None or current_user.company.status == "suspended"):
+                return jsonify(error="Your company account is suspended. Contact the platform administrator."), 403
             if allowed and current_user.role not in allowed:
                 return jsonify(error="You do not have permission for this action"), 403
             return fn(*args, **kwargs)
@@ -33,8 +35,56 @@ def roles(*allowed: str):
     return deco
 
 
-ANY = ("admin", "manager", "recruiter")
-MANAGERS = ("admin", "manager")
+# v2 roles: the platform admin manages companies/users/settings but never sees CVs or applications (PDPL).
+STAFF = ("manager", "recruiter")
+MANAGERS = ("manager",)
+ADMIN = ("admin",)
+CANDIDATE = ("candidate",)
+AUTHENTICATED = ("admin", "manager", "recruiter", "candidate")
+
+
+def company_id() -> int:
+    """Company of the current staff user (every HR query is filtered by it)."""
+    from flask import abort
+    cid = getattr(current_user, "company_id", None)
+    if not cid or not current_user.is_staff:
+        abort(403, description="You do not have permission for this action")
+    return cid
+
+
+def scope_company(query, model, cid: int | None = None):
+    """Restrict `query` over `model` to the current company. One place, so a missing filter is a missing call."""
+    from ..models import (Application, AuditLog, Candidate, EvaluationReport, Interview, JobPosting, User)
+    cid = cid or company_id()
+    if model is JobPosting:
+        return query.filter(JobPosting.company_id == cid)
+    if model is Application:
+        return query.filter(Application.job_id.in_(db.session.query(JobPosting.job_id)
+                                                   .filter(JobPosting.company_id == cid)))
+    if model is EvaluationReport:
+        return query.filter(EvaluationReport.application_id.in_(
+            scope_company(db.session.query(Application.application_id), Application, cid)))
+    if model is Interview:
+        return query.filter(Interview.application_id.in_(
+            scope_company(db.session.query(Application.application_id), Application, cid)))
+    if model is Candidate:
+        applied = scope_company(db.session.query(Application.candidate_id), Application, cid)
+        return query.filter(db.or_(Candidate.company_id == cid, Candidate.candidate_id.in_(applied)))
+    if model is User:
+        return query.filter(User.company_id == cid)
+    if model is AuditLog:
+        return query.filter(AuditLog.company_id == cid)
+    raise TypeError(f"no company scope for {model.__name__}")
+
+
+def get_scoped_or_404(model, pk):
+    """Object by id inside the current company; anything else is 'not found' so ids cannot be probed."""
+    from flask import abort
+    pk_col = model.__mapper__.primary_key[0]
+    obj = scope_company(model.query.filter(pk_col == pk), model).first() if pk is not None else None
+    if obj is None:
+        abort(404, description=f"{model.__name__} not found")
+    return obj
 
 
 def err(msg: str, code: int = 400, **extra):

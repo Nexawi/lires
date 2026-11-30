@@ -11,7 +11,7 @@ from ..models import (Application, AuditLog, Candidate, EvaluationReport, JobPos
 from ..services.analytics import dashboard
 from ..services.audit import audit
 from ..services.reports import analytics_csv, download_headers
-from .common import ANY, MANAGERS, as_bool, err, qint, roles
+from .common import ADMIN, MANAGERS, STAFF, as_bool, company_id, err, qint, roles, scope_company
 
 bp = Blueprint("system", __name__)
 
@@ -21,24 +21,28 @@ def health():
     return jsonify(status="ok", service="LIRES API", time=time.time())
 
 
+def _scoped_job():
+    jid = qint("job_id", 0)
+    return scope_company(JobPosting.query.filter(JobPosting.job_id == jid), JobPosting).first() if jid else None
+
+
 @bp.get("/analytics")
-@roles(*ANY)
+@roles(*STAFF)
 def analytics():
-    job = db.session.get(JobPosting, qint("job_id", 0))
-    return jsonify(dashboard(job))
+    return jsonify(dashboard(_scoped_job(), company_id()))
 
 
 @bp.get("/analytics/export.csv")
-@roles(*ANY)
+@roles(*STAFF)
 def analytics_export():
-    job = db.session.get(JobPosting, qint("job_id", 0))
+    job = _scoped_job()
     audit("export.analytics_csv", "job", job.job_id if job else None, current_user.user_id)
-    return Response(analytics_csv(dashboard(job)), mimetype="text/csv",
+    return Response(analytics_csv(dashboard(job, company_id())), mimetype="text/csv",
                     headers=download_headers("LIRES_dashboard.csv"))
 
 
 @bp.get("/benchmarks")
-@roles(*ANY)
+@roles(*STAFF)
 def benchmarks():
     q = MarketBenchmark.query
     if request.args.get("job_title"):
@@ -52,7 +56,7 @@ def benchmarks():
 @roles(*MANAGERS)
 def refresh_benchmarks():
     svc = current_app.extensions["lires"]["bench"]
-    titles = [j.title for j in JobPosting.query.filter(JobPosting.status != "closed").all()]
+    titles = [j.title for j in scope_company(JobPosting.query, JobPosting).filter(JobPosting.status != "closed").all()]
     n = svc.refresh_data(titles)
     audit("benchmark.refresh", None, None, current_user.user_id, roles=n)
     return jsonify(refreshed=n)
@@ -75,7 +79,7 @@ def apply_runtime_settings(app):
 
 
 @bp.get("/engine-status")
-@roles(*ANY)
+@roles("admin", "manager", "recruiter")
 def engine_status():
     """Cheap endpoint for the header strip; cached for 30 s so navigation never waits on an Ollama probe."""
     cache = current_app.extensions.setdefault("engine_status_cache", {"t": 0.0, "v": None})
@@ -87,7 +91,7 @@ def engine_status():
 
 
 @bp.get("/settings")
-@roles(*ANY)
+@roles("admin", "manager", "recruiter")
 def get_settings():
     cfg = current_app.config
     eng = current_app.extensions["lires"]["engine"]
@@ -95,7 +99,8 @@ def get_settings():
     is_pg = url.get_backend_name().startswith("postgres")
     tables = inspect(db.engine).get_table_names()
     counts = {m.__tablename__: db.session.query(m).count() for m in
-              (User, JobPosting, Candidate, Application, EvaluationReport, SkillProfile, MarketBenchmark, AuditLog)}
+              (User, JobPosting, Candidate, Application, EvaluationReport, SkillProfile, MarketBenchmark, AuditLog)} \
+        if current_user.role == "admin" else {}  # platform-wide totals are not a company's business
     last = db.session.query(db.func.max(Application.evaluated_at)).scalar()
     admin = current_user.role == "admin"
     hidden = "hidden"
@@ -146,7 +151,7 @@ def put_settings():
 
 
 @bp.post("/settings/test-llm")
-@roles(*MANAGERS)
+@roles(*ADMIN)
 def test_llm():
     eng = current_app.extensions["lires"]["engine"]
     eng._down_until = 0
@@ -161,8 +166,9 @@ def test_llm():
 
 
 @bp.get("/audit")
-@roles(*MANAGERS)
+@roles("admin", "manager")
 def audit_log():
     limit = min(500, request.args.get("limit", 100, type=int))
-    rows = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(limit).all()
+    q = AuditLog.query if current_user.role == "admin" else scope_company(AuditLog.query, AuditLog)
+    rows = q.order_by(AuditLog.created_at.desc()).limit(limit).all()
     return jsonify(items=[r.to_dict() for r in rows])

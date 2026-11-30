@@ -368,7 +368,7 @@ class AuditLog(db.Model):
     user = db.relationship("User")
 
     def to_dict(self):
-        return {"audit_id": self.audit_id, "user_id": self.user_id,
+        return {"audit_id": self.audit_id, "user_id": self.user_id, "company_id": self.company_id,
                 "user_name": self.user.name if self.user else "System", "action": self.action,
                 "entity": self.entity, "entity_id": self.entity_id, "details": self.details or {},
                 "created_at": iso(self.created_at)}

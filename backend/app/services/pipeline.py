@@ -261,8 +261,12 @@ def _dedupe(app: Application) -> Application:
     cand = app.candidate
     if not cand.email:
         return app
+    # v2: only company-private records of the same company are merged; registered profiles never are
+    if cand.user_id is not None:
+        return app
     other = (Candidate.query.filter(db.func.lower(Candidate.email) == cand.email.lower(),
-                                    Candidate.candidate_id != cand.candidate_id)
+                                    Candidate.candidate_id != cand.candidate_id,
+                                    Candidate.company_id == cand.company_id, Candidate.user_id.is_(None))
              .order_by(Candidate.candidate_id).first())
     if other is None:
         return app

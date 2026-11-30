@@ -140,8 +140,12 @@ def test_candidate_verification_and_erasure(client):
 
 def test_admin_users_and_settings(client):
     adm = token(client, "admin@lires.bh")
-    r = client.post("/api/users", headers=adm, json={"name": "New Rec", "email": "new@lires.bh",
-                                                     "role": "recruiter", "password": "Password1!"})
+    body = {"name": "New Rec", "email": "new@lires.bh", "role": "recruiter", "password": "Password1!"}
+    r = client.post("/api/users", headers=adm, json=body)
+    assert r.status_code == 400 and "need a company" in r.json["error"]  # v2: staff always belong to a company
+    gt = token(client, "manager@lires.bh")
+    cid = client.get("/api/auth/me", headers=gt).json["user"]["company_id"]
+    r = client.post("/api/users", headers=adm, json={**body, "company_id": cid})
     assert r.status_code == 201
     uid = r.json["user"]["user_id"]
     assert client.put(f"/api/users/{uid}", headers=adm, json={"is_active": False}).json["user"]["is_active"] is False
