@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>LIRES</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:#e2e8f0;
+  font-family:"Segoe UI",Inter,Arial,sans-serif;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;padding:26px 32px 22px;border:1px solid #1e293b}
+.head{display:flex;align-items:center;gap:14px}
+.logo{width:48px;height:48px;border-radius:13px;background:#4f46e5;display:flex;align-items:center;
+  justify-content:center;font-size:27px;font-weight:700;color:#fff;position:relative;flex:none}
+.logo i{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:#34d399}
+.name{font-size:22px;font-weight:700;letter-spacing:3px}
+.sub{font-size:12px;color:#94a3b8;margin-top:2px}
+#title{margin:20px 0 10px;font-size:14px;color:#a5b4fc;font-weight:600}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:flex-start;gap:10px;padding:4px 0;font-size:13px;color:#64748b}
+li .ic{width:16px;height:16px;margin-top:1px;border-radius:50%;border:2px solid #334155;flex:none;position:relative}
+li .t{flex:none;width:118px}
+li .d{color:#64748b;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+li[data-state=active]{color:#e2e8f0}
+li[data-state=active] .ic{border-color:#6366f1 #6366f1 #6366f1 transparent;animation:spin .8s linear infinite}
+li[data-state=done]{color:#e2e8f0}
+li[data-state=done] .ic{background:#10b981;border-color:#10b981}
+li[data-state=done] .ic::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;
+  border:solid #0b1220;border-width:0 2px 2px 0;transform:rotate(45deg)}
+li[data-state=warn]{color:#e2e8f0}
+li[data-state=warn] .ic{background:#f59e0b;border-color:#f59e0b}
+li[data-state=warn] .ic::after{content:"!";position:absolute;inset:0;font:700 11px/12px Arial;color:#0b1220;text-align:center}
+li[data-state=warn] .d{color:#fbbf24}
+li[data-state=error]{color:#fecaca}
+li[data-state=error] .ic{background:#ef4444;border-color:#ef4444}
+li[data-state=error] .ic::after{content:"×";position:absolute;inset:0;font:700 13px/11px Arial;color:#0b1220;text-align:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.prog{margin-top:auto}
+.bar{height:5px;background:#1e293b;border-radius:3px;overflow:hidden}
+.bar b{display:block;height:100%;width:35%;background:#6366f1;border-radius:3px;animation:slide 1.3s infinite ease-in-out}
+.bar.fixed b{animation:none;transition:width .3s}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;min-height:28px}
+#ptext{font-size:12px;color:#94a3b8}
+button{font:600 12px "Segoe UI",Arial,sans-serif;border-radius:7px;padding:6px 12px;cursor:pointer;
+  border:1px solid #334155;background:#111a2e;color:#e2e8f0}
+button:hover{border-color:#6366f1}
+button.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}
+#skip{display:none}
+body.downloading #skip{display:inline-block}
+#errbox{display:none;margin-top:4px}
+#errbox pre{margin:0 0 10px;max-height:96px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  background:#111827;border:1px solid #7f1d1d;color:#fca5a5;padding:9px 11px;border-radius:8px;
+  font:12px/1.45 Consolas,monospace;user-select:text;-webkit-user-select:text}
+.btns{display:flex;gap:8px;justify-content:flex-end}
+body.err #errbox{display:block}
+body.err .prog{display:none}
+body.err ul li:not([data-state=error]):not([data-state=done]):not([data-state=warn]){display:none}
+body[data-mode=model] li[data-step=server],body[data-mode=model] li[data-step=open]{display:none}
+</style></head>
+<body data-mode="app">
+  <div class="head">
+    <div class="logo">L<i></i></div>
+    <div><div class="name">LIRES</div><div class="sub">AI-assisted recruitment</div></div>
+  </div>
+  <div id="title">Starting LIRES</div>
+  <ul>
+    <li data-step="ai"><span class="ic"></span><span class="t">AI server</span><span class="d"></span></li>
+    <li data-step="model"><span class="ic"></span><span class="t">AI model</span><span class="d"></span></li>
+    <li data-step="server"><span class="ic"></span><span class="t">LIRES server</span><span class="d"></span></li>
+    <li data-step="open"><span class="ic"></span><span class="t">Opening</span><span class="d"></span></li>
+  </ul>
+  <div class="prog">
+    <div class="bar" id="bar"><b id="fill"></b></div>
+    <div class="row"><span id="ptext">Starting…</span>
+      <button id="skip" onclick="pywebview.api.skip_model()">Continue without waiting</button></div>
+  </div>
+  <div id="errbox">
+    <pre id="errmsg"></pre>
+    <div class="btns">
+      <button onclick="pywebview.api.open_logs()">Open log folder</button>
+      <button onclick="pywebview.api.close()">Close</button>
+      <button class="primary" onclick="pywebview.api.retry()">Try again</button>
+    </div>
+  </div>
+<script>
+function setMode(mode) {
+  document.body.dataset.mode = mode;
+  document.getElementById('title').textContent = mode === 'model' ? 'Preparing the AI model' : 'Starting LIRES';
+  document.getElementById('skip').textContent = mode === 'model' ? 'Download later' : 'Continue without waiting';
+}
+function setStep(key, state, detail) {
+  var li = document.querySelector('[data-step="' + key + '"]');
+  if (!li) return;
+  li.dataset.state = state;
+  if (detail !== undefined) li.querySelector('.d').textContent = detail || '';
+  if (key === 'model' && state !== 'active') document.body.classList.remove('downloading');
+}
+function setProgress(percent, text) {
+  var bar = document.getElementById('bar'), fill = document.getElementById('fill');
+  if (percent === null || percent === undefined) {
+    bar.classList.remove('fixed'); fill.style.width = '';
+    document.body.classList.remove('downloading');
+  } else {
+    bar.classList.add('fixed'); fill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+    document.body.classList.toggle('downloading', percent < 100);
+  }
+  document.getElementById('ptext').textContent = text || '';
+}
+function showError(message) {
+  document.body.classList.remove('downloading');
+  document.getElementById('errmsg').textContent = message;
+  document.body.classList.add('err');
+}
+function resetAll() {
+  document.body.classList.remove('err', 'downloading');
+  document.querySelectorAll('li').forEach(function (li) { delete li.dataset.state; li.querySelector('.d').textContent = ''; });
+  setProgress(null, 'Starting…');
+}
+</script>
+</body></html>

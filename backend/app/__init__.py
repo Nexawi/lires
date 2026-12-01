@@ -1,5 +1,6 @@
 """LIRES — LLM-Based Intelligent Recruitment Evaluation System (Flask application factory)."""
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,8 @@ def _is_cli_task() -> bool:
 
 
 def create_app(config_class=Config) -> Flask:
-    static_dir = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+    # the installed desktop app keeps the built interface in its own program folder
+    static_dir = Path(os.getenv("LIRES_STATIC_DIR") or Path(__file__).resolve().parent.parent.parent / "frontend" / "dist")
     app = Flask(__name__, static_folder=None)
     app.config.from_object(config_class)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

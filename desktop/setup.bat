@@ -11,7 +11,7 @@ echo Installing the desktop window component...
 "backend\.venv\Scripts\python.exe" -m pip install -r desktop\requirements.txt
 if errorlevel 1 (
   echo.
-  echo The window component could not be installed. LIRES will still work: it will open in your web browser instead.
+  echo The window component could not be installed. Check the messages above and run this again.
 )
 echo Creating the LIRES shortcuts on your Desktop and in the Start menu...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install_shortcut.ps1"

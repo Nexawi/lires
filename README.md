@@ -87,15 +87,46 @@ desktop\setup.bat        :: once: installs the window component (pywebview) and 
 Then start LIRES from the **LIRES** icon on the Desktop or in the Start menu (or double-click `LIRES.bat`). The launcher
 (`desktop/launcher.py`):
 
-1. starts **Ollama** (`ollama serve`) if it is installed and not already running;
-2. rebuilds the **interface** (`npm run build`) only when its source files changed since the last build;
-3. starts the **backend**, which also serves the interface, at `http://localhost:5000`;
-4. opens LIRES in its own window (Microsoft Edge WebView2). Without pywebview it opens the web browser plus a small
-   "LIRES is running" window instead.
+1. shows a **loading screen** with the progress of each step;
+2. starts **Ollama** (`ollama serve`) if it is installed and not already running, and downloads the AI model
+   (`llama3.1:8b`) the first time, with a percentage and a **Continue without waiting** button;
+3. rebuilds the **interface** (`npm run build`) only when its source files changed since the last build;
+4. starts the **backend** (waitress), which also serves the interface, at `http://localhost:5000`;
+5. opens LIRES in its own window (Microsoft Edge WebView2). LIRES never opens in a web browser: if the window
+   component is missing, a message explains how to install it.
+
+Starting LIRES a second time while it is open shows "LIRES is already open."
 
 Closing the window stops the backend and Ollama. Optional settings in `backend\.env`:
 `DESKTOP_STOP_OLLAMA=always|started|never` (default `always`: also stops an Ollama that was already running) and
 `LIRES_PORT=5000`. Logs are in `desktop\logs\`. Email links use `http://localhost:5000` in desktop mode.
+
+## 1c. Build the installer (move LIRES to another PC)
+
+`desktop\packaging\build.bat` turns this repository into one setup file, `dist-installer\LIRES-Setup-1.0.0.exe`.
+The PC that runs the setup needs no Python, Node.js or source code.
+
+**On your PC, once:** install Python 3.12 (tick "Add python.exe to PATH"), Node.js 20+, and Inno Setup 6
+(`winget install JRSoftware.InnoSetup`). Make sure `backend\.env` holds your settings.
+
+**Build:** double-click `desktop\packaging\build.bat`. It builds the interface, packages LIRES with PyInstaller into
+`LIRES.exe` and compiles the installer. The first build takes several minutes. Output folders `build\` and
+`dist-installer\` are not committed.
+
+> **Keep the setup file private.** It contains your `backend\.env` (database password and email key) and the CVs in
+> `backend\uploads`, so the new PC connects to the same Supabase database straight away.
+
+**Install on another PC:** copy the setup file and run it. There is no administrator prompt. Windows SmartScreen may
+say "Windows protected your PC" because the file is not code-signed: click **More info → Run anyway**. Setup:
+
+1. installs LIRES to `%LOCALAPPDATA%\Programs\LIRES` with Desktop and Start Menu icons;
+2. installs the Microsoft Edge WebView2 Runtime if it is missing (the engine of the LIRES window);
+3. offers **Download and install Ollama** (ticked, shown only when Ollama is missing);
+4. offers **Download the AI model now (about 4.9 GB)** (ticked, shown only when the model is missing). A LIRES window
+   shows the download progress. Untick it to download the model the first time LIRES starts instead.
+
+The installed app keeps its settings, uploaded CVs and logs in `%LOCALAPPDATA%\LIRES` (`.env`, `uploads\`, `logs\`).
+Reinstalling or upgrading never overwrites them. Uninstalling (Windows Settings → Apps) asks whether to delete them.
 
 ## 2. Email
 

@@ -126,3 +126,18 @@ def test_past_interview_is_shown_without_reply_buttons(c):
         db.session.commit()
     iv = c.get(f"/api/me/applications/{aid}", headers=h).json["application"]["active_interview"]
     assert iv["can_respond"] is False
+
+
+def test_static_dir_override(tmp_path, monkeypatch):
+    """The installed desktop app serves the interface from its own folder (LIRES_STATIC_DIR)."""
+    from app import create_app
+    from app.config import TestConfig
+    from app.extensions import db
+    (tmp_path / "index.html").write_text("<p>packaged</p>")
+    monkeypatch.setenv("LIRES_STATIC_DIR", str(tmp_path))
+    app = create_app(TestConfig)
+    r = app.test_client().get("/login")
+    assert r.status_code == 200 and b"packaged" in r.data
+    with app.app_context():
+        db.session.remove()
+        db.drop_all()

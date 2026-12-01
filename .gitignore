@@ -17,3 +17,7 @@ htmlcov/
 # desktop app
 desktop/logs/
 desktop/.webview/
+
+# installer build output
+build/
+dist-installer/
