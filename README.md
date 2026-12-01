@@ -75,6 +75,28 @@ it is idempotent and adds the v2 tables, the RLS settings and the new `role` con
 
 The public job board is at **/careers** (no sign-in needed).
 
+## 1b. Desktop app (Windows)
+
+After the one-time setup in section 1 (backend virtual environment, `backend\.env`, Node.js), LIRES can run as a
+desktop application: one double-click starts everything and closing the window stops everything.
+
+```bat
+desktop\setup.bat        :: once: installs the window component (pywebview) and creates the LIRES shortcuts
+```
+
+Then start LIRES from the **LIRES** icon on the Desktop or in the Start menu (or double-click `LIRES.bat`). The launcher
+(`desktop/launcher.py`):
+
+1. starts **Ollama** (`ollama serve`) if it is installed and not already running;
+2. rebuilds the **interface** (`npm run build`) only when its source files changed since the last build;
+3. starts the **backend**, which also serves the interface, at `http://localhost:5000`;
+4. opens LIRES in its own window (Microsoft Edge WebView2). Without pywebview it opens the web browser plus a small
+   "LIRES is running" window instead.
+
+Closing the window stops the backend and Ollama. Optional settings in `backend\.env`:
+`DESKTOP_STOP_OLLAMA=always|started|never` (default `always`: also stops an Ollama that was already running) and
+`LIRES_PORT=5000`. Logs are in `desktop\logs\`. Email links use `http://localhost:5000` in desktop mode.
+
 ## 2. Email
 
 Every email is written to the `email_outbox` table first.

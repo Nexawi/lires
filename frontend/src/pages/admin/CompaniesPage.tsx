@@ -29,7 +29,7 @@ export default function CompaniesPage() {
           { v: "pending", label: "Awaiting approval" }, { v: "approved", label: "Approved" },
           { v: "suspended", label: "Suspended" }, { v: "all", label: "All" }]} />} />
       {!items ? <Loading /> : items.length === 0 ? <Empty icon="domain" title="No companies here" /> : (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-space-md">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md">
           {items.map((c) => (
             <div key={c.company_id} className="card flex flex-col gap-space-sm">
               <div className="flex items-start justify-between gap-space-sm">

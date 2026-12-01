@@ -38,7 +38,7 @@ export function InterviewCard({ iv, title, onChange }: { iv: Interview; title: s
       {iv.status !== "cancelled" && iv.status !== "completed" && (
         <div className="flex gap-space-sm flex-wrap">
           {iv.can_respond && <button className="btn-emerald" onClick={confirmIt}><Icon n="check" className="text-base" />Confirm</button>}
-          {iv.status === "scheduled" && <button className="btn-outline" onClick={() => setAsk(true)}><Icon n="schedule" className="text-base" />Request another time</button>}
+          {iv.status === "scheduled" && iv.can_respond && <button className="btn-outline" onClick={() => setAsk(true)}><Icon n="schedule" className="text-base" />Request another time</button>}
           <button className="btn-ghost" onClick={() => downloadIcs(iv, title)}><Icon n="calendar_add_on" className="text-sm" />Add to calendar</button>
         </div>
       )}

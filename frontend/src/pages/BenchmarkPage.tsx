@@ -189,7 +189,7 @@ export default function BenchmarkPage() {
 
           <div className="card flex flex-col gap-space-md">
             <SectionTitle icon="finance" tone="text-tertiary" title="Market Skill Benchmark" sub={`Candidate proficiency vs. market average · source: ${items[0]?.benchmark.market.source}`} />
-            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-space-md">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md">
               {items.map((a, i) => (
                 <div key={a.application_id} className="flex flex-col gap-1">
                   <span className="font-mono text-label-md" style={{ color: COLORS[i] }}>{a.candidate!.name}</span>

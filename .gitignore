@@ -13,3 +13,7 @@ frontend/tsconfig.tsbuildinfo
 # test coverage data
 .coverage
 htmlcov/
+
+# desktop app
+desktop/logs/
+desktop/.webview/

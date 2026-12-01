@@ -6,7 +6,7 @@ interview questions, benchmark data or anything about other candidates (design Â
 """
 from __future__ import annotations
 
-from ..models import ACTIVE_INTERVIEW, Application, Candidate, iso
+from ..models import ACTIVE_INTERVIEW, Application, Candidate, iso, utcnow
 from .events import STAGE_LABELS
 
 PUBLIC_STAGE_ORDER = ["received", "processing", "evaluated", "shortlisted", "interview", "hired"]
@@ -24,7 +24,9 @@ def interview_view(iv) -> dict:
             "mode": iv.mode, "location": iv.location, "meeting_link": iv.meeting_link,
             "interviewers": iv.interviewers, "notes_to_candidate": iv.notes_to_candidate, "status": iv.status,
             "candidate_response": iv.candidate_response,
-            "can_respond": iv.status in ("scheduled", "reschedule_requested")}
+            # nothing to reply to once the interview time has gone by (the API refuses it too)
+            "can_respond": iv.status in ("scheduled", "reschedule_requested")
+            and (iv.scheduled_at is None or iv.scheduled_at > utcnow())}
 
 
 def candidate_application_view(app: Application, detail: bool = False) -> dict:

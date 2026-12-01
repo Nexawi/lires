@@ -284,6 +284,11 @@ def _my_interview(ivid: int):
     return iv
 
 
+def _interview_passed(iv) -> bool:
+    from ..models import utcnow
+    return iv.scheduled_at is not None and iv.scheduled_at <= utcnow()
+
+
 @bp.post("/me/interviews/<int:ivid>/confirm")
 @roles(*CANDIDATE)
 def confirm_interview(ivid):
@@ -292,6 +297,8 @@ def confirm_interview(ivid):
     iv = _my_interview(ivid)
     if iv.status not in ("scheduled", "reschedule_requested"):
         return err("This interview can't be confirmed now", 409)
+    if _interview_passed(iv):
+        return err("This interview time has passed. Please contact the hiring team.", 409)
     iv.status = "confirmed"
     db.session.commit()
     audit("interview.confirmed", "interview", ivid, current_user.user_id, company_id=iv.application.job.company_id)
@@ -310,6 +317,8 @@ def request_reschedule(ivid):
         return err("Tell the hiring team which times suit you (up to 500 characters)")
     if iv.status != "scheduled":
         return err("You can only ask to reschedule an interview that hasn't been confirmed yet", 409)
+    if _interview_passed(iv):
+        return err("This interview time has passed. Please contact the hiring team.", 409)
     iv.status, iv.candidate_response = "reschedule_requested", msg
     db.session.commit()
     audit("interview.reschedule_requested", "interview", ivid, current_user.user_id,

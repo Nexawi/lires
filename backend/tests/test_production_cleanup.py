@@ -67,3 +67,62 @@ def test_demo_accounts_hidden_when_demo_users_do_not_exist(c):
                           | User.email.like("%@pendingstartup.bh")).update({"is_active": False}, synchronize_session=False)
         db.session.commit()
     assert c.get("/api/public/demo-accounts").json["accounts"] == []
+
+
+# ---- small fixes before the presentation ----
+def test_candidate_cannot_confirm_an_interview_whose_time_has_passed(c):
+    from datetime import timedelta
+    from app.extensions import db
+    from app.models import Interview, JobPosting, utcnow
+    h = token(c, "candidate2@lires.bh")
+    with c.app.app_context():
+        jid = JobPosting.query.filter_by(code="BIA-2026-002").one().job_id
+    aid = c.post("/api/me/applications", headers=h, json={"job_id": jid}).json["application"]["application_id"]
+    body = {"scheduled_at": "2027-03-20T10:00:00+03:00", "duration_min": 45, "mode": "onsite",
+            "location": "Bahrain WTC", "interviewers": "Dr. Noura"}
+    ivid = c.post(f"/api/applications/{aid}/interviews", headers=token(c, "manager@lires.bh"),
+                  json=body).json["interview"]["interview_id"]
+    with c.app.app_context():  # the interview time goes by without a reply
+        db.session.get(Interview, ivid).scheduled_at = utcnow() - timedelta(hours=2)
+        db.session.commit()
+    r = c.post(f"/api/me/interviews/{ivid}/confirm", headers=h)
+    assert r.status_code == 409 and "passed" in r.json["error"]
+    r = c.post(f"/api/me/interviews/{ivid}/reschedule-request", headers=h, json={"message": "Next week?"})
+    assert r.status_code == 409 and "passed" in r.json["error"]
+
+
+def test_duplicate_candidate_signup_race_returns_409_not_500(c, monkeypatch):
+    import io
+    from app.api import auth
+    from tests.conftest import make_cv
+    monkeypatch.setattr(auth, "_email_taken", lambda email: False)  # both requests passed the check at once
+    form = lambda: {"name": "Race Tester", "email": "candidate@lires.bh", "password": "Str0ng-pass!", "consent": "true",
+                    "file": (io.BytesIO(make_cv("Race Tester", ["Python"])), "cv.pdf")}
+    r = c.post("/api/auth/register/candidate", data=form(), content_type="multipart/form-data")
+    assert r.status_code == 409 and "already exists" in r.json["error"]
+
+
+def test_duplicate_company_signup_race_returns_409_not_500(c, monkeypatch):
+    from app.api import auth
+    monkeypatch.setattr(auth, "_email_taken", lambda email: False)
+    r = c.post("/api/auth/register/company", json={"name": "Race Owner", "email": "manager@lires.bh",
+                                                   "password": "Str0ng-pass!", "company_name": "Race Co"})
+    assert r.status_code == 409 and "already exists" in r.json["error"]
+
+
+def test_past_interview_is_shown_without_reply_buttons(c):
+    from datetime import timedelta
+    from app.extensions import db
+    from app.models import Interview, JobPosting, utcnow
+    h = token(c, "candidate2@lires.bh")
+    with c.app.app_context():
+        jid = JobPosting.query.filter_by(code="BIA-2026-002").one().job_id
+    aid = c.post("/api/me/applications", headers=h, json={"job_id": jid}).json["application"]["application_id"]
+    ivid = c.post(f"/api/applications/{aid}/interviews", headers=token(c, "manager@lires.bh"),
+                  json={"scheduled_at": "2027-03-20T10:00:00+03:00", "duration_min": 45, "mode": "onsite",
+                        "location": "Bahrain WTC"}).json["interview"]["interview_id"]
+    with c.app.app_context():
+        db.session.get(Interview, ivid).scheduled_at = utcnow() - timedelta(hours=2)
+        db.session.commit()
+    iv = c.get(f"/api/me/applications/{aid}", headers=h).json["application"]["active_interview"]
+    assert iv["can_respond"] is False

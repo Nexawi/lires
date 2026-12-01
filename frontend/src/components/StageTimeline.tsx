@@ -38,12 +38,17 @@ export function StageTimeline({ app, compact = false }: { app: CandidateApplicat
                 done ? "bg-secondary text-on-secondary" : current ? "bg-primary-container text-white ring-4 ring-primary/20" : "bg-surface-container-highest text-outline")}>
                 <Icon n={done ? "check" : s.icon} className={cls("text-base", current && app.status === "processing" && "animate-pulse")} />
               </span>
-              {!compact && <span className={cls("mt-1 text-center font-mono text-label-sm", current ? "text-primary" : done ? "text-on-surface" : "text-outline")}>{s.label}</span>}
-              {!compact && when(s.key) && <span className="text-center font-mono text-[10px] text-outline">{dateTime(when(s.key))}</span>}
+              {!compact && <span className={cls("mt-1 text-center font-mono text-label-sm hidden sm:block", current ? "text-primary" : done ? "text-on-surface" : "text-outline")}>{s.label}</span>}
+              {!compact && when(s.key) && <span className="text-center font-mono text-[10px] text-outline hidden sm:block">{dateTime(when(s.key))}</span>}
             </li>
           );
         })}
       </ol>
+      {!compact && !terminal && reached >= 0 && (  // phones: the step labels are hidden, so name the current step here
+        <div className="sm:hidden font-mono text-label-md text-primary">
+          {app.status === "hired" ? "Offer" : STEPS[reached].label}{when(STEPS[reached].key) && <span className="text-outline"> · {dateTime(when(STEPS[reached].key))}</span>}
+        </div>
+      )}
       {terminal && (
         <div className={cls("flex items-center gap-space-xs font-mono text-label-md", terminal.tone)}>
           <Icon n={terminal.icon} className="text-base" />{terminal.label}{when(app.status) && <span className="text-outline">· {dateTime(when(app.status))}</span>}

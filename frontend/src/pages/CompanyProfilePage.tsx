@@ -36,7 +36,7 @@ export default function CompanyProfilePage() {
       <PageHeader eyebrow={<span>Shown to candidates on your job postings</span>} title="Company Profile"
         chips={<span className={CHIP[c.status]}>{c.status}</span>} />
       <form onSubmit={save} className="card flex flex-col gap-space-md">
-        <div className="grid md:grid-cols-2 gap-space-md">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
           {FIELDS.map(([k, label, ph]) => (
             <label key={k} className="flex flex-col gap-1"><span className="label">{label}</span>
               <input className="input" disabled={!manager} placeholder={ph} value={String(form[k] ?? "")} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>

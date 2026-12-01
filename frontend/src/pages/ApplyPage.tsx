@@ -35,7 +35,7 @@ export default function ApplyPage() {
           </div>
         </div>
         {!jobs ? <Loading /> : shown.length === 0 ? <Empty icon="work_off" title="No open roles right now" /> : (
-          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-space-md">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md">
             {shown.map((j) => <JobCard key={j.job_id} j={j} to={user?.role === "candidate" ? `/me/jobs/${j.job_id}` : `/login?next=${encodeURIComponent(`/me/jobs/${j.job_id}`)}`} />)}
           </div>
         )}

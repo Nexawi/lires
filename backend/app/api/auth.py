@@ -1,5 +1,6 @@
 import re
 
+from sqlalchemy.exc import IntegrityError
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, current_user
 
@@ -103,6 +104,10 @@ def register_candidate():
             db.session.rollback()
             return err(problem)
         db.session.commit()
+    except IntegrityError:  # a simultaneous sign-up with the same email saved first
+        db.session.rollback()
+        delete_file(cand.resume_path, cand.storage_object)
+        return err("An account with this email already exists", 409)
     except Exception:
         db.session.rollback()
         delete_file(cand.resume_path, cand.storage_object)
@@ -140,7 +145,11 @@ def register_company():
              title=(b.get("title") or "")[:120] or None)
     u.set_password(pw)
     db.session.add(u)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:  # a simultaneous sign-up took the same email or company name first
+        db.session.rollback()
+        return err("An account with this email or a company with this name already exists", 409)
     audit("company.registered", "company", company.company_id, u.user_id, name=cname)
     from ..services.notify import admins, notify
     notify(admins(), "company.pending", f"New company awaiting approval: {cname}",
