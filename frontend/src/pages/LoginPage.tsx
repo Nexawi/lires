@@ -1,17 +1,9 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { errMsg } from "../api/client";
+import { api, errMsg } from "../api/client";
 import { ErrorBox, Icon, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { AuthFrame } from "./auth/AuthFrame";
-
-const DEMO = [
-  { label: "Candidate", email: "candidate@lires.bh" },
-  { label: "HR Manager", email: "manager@lires.bh" },
-  { label: "Recruiter", email: "recruiter@lires.bh" },
-  { label: "Other company", email: "manager@finserve.bh" },
-  { label: "Platform admin", email: "admin@lires.bh" },
-];
 
 /** Universal sign-in: the role comes from the account, so there is no role picker. */
 export default function LoginPage() {
@@ -24,6 +16,9 @@ export default function LoginPage() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Demo quick sign-in: shown only while the seeded demo accounts exist (and SHOW_DEMO_ACCOUNTS is not false)
+  const [demo, setDemo] = useState<{ accounts: { label: string; email: string }[]; password: string | null }>({ accounts: [], password: null });
+  useEffect(() => { api.get("/public/demo-accounts").then((r) => setDemo(r.data)).catch(() => {}); }, []);
 
   if (user) return <Navigate to={next && next.startsWith("/") ? next : home} replace />;
 
@@ -77,18 +72,19 @@ export default function LoginPage() {
             <span className="font-mono text-label-sm text-on-surface-variant">Register your company</span>
           </Link>
         </div>
-
-        <details className="card-tight">
-          <summary className="label cursor-pointer">Demo accounts (password Lires@2026)</summary>
-          <div className="mt-space-sm flex flex-col gap-1">
-            {DEMO.map((d) => (
-              <button type="button" key={d.email} className="flex items-center justify-between btn-ghost"
-                onClick={() => { setEmail(d.email); setPassword("Lires@2026"); }}>
-                <span>{d.label}</span><span className="text-on-surface">{d.email}</span>
-              </button>
-            ))}
-          </div>
-        </details>
+        {demo.accounts.length > 0 && demo.password && (
+          <details className="card-tight">
+            <summary className="label cursor-pointer">Demo accounts (password {demo.password})</summary>
+            <div className="mt-space-sm flex flex-col gap-1">
+              {demo.accounts.map((d) => (
+                <button type="button" key={d.email} className="flex items-center justify-between btn-ghost"
+                  onClick={() => { setEmail(d.email); setPassword(demo.password!); }}>
+                  <span>{d.label}</span><span className="text-on-surface">{d.email}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
         <Link className="font-mono text-label-sm text-on-surface-variant hover:text-primary flex items-center gap-1" to="/careers">
           <Icon n="work" className="text-sm" />Browse open roles without signing in
         </Link>

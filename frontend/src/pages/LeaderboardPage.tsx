@@ -157,7 +157,7 @@ export default function LeaderboardPage() {
             <div className="p-space-md bg-surface-container-high/60 flex items-center justify-between flex-wrap gap-space-sm">
               <div className="flex items-center gap-space-sm"><span className="text-headline-sm font-semibold">Ranked Candidate Evaluation Stream</span>
                 <span className="chip-indigo">Showing {(page - 1) * PER + (items.length ? 1 : 0)}–{(page - 1) * PER + items.length} of {data?.total ?? 0}</span></div>
-              <span className="flex items-center gap-space-xs font-mono text-label-sm text-on-surface-variant"><Icon n="auto_awesome" className="text-sm text-primary" />Sorted by weighted LLM score</span>
+              <span className="flex items-center gap-space-xs font-mono text-label-sm text-on-surface-variant"><Icon n="auto_awesome" className="text-sm text-primary" />Sorted by suitability score</span>
             </div>
             {!data ? <Loading /> : items.length === 0 ? <Empty icon="person_search" title="No candidates match these filters" hint="Relax the criteria or upload more resumes." /> : (
               <div className="overflow-x-auto">
@@ -315,7 +315,7 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
                   <span className={cls("font-mono text-label-sm", ct.text)}>{ct.label}</span></div>
               </div>
               <div className="bg-surface-container-high/40 p-space-sm rounded-lg flex flex-col gap-1">
-                <div className="flex items-center justify-between font-mono text-label-sm"><span className="flex items-center gap-1 font-semibold text-primary"><Icon n="calculate" className="text-sm" />Cost-to-Ability calculation</span><span className="text-outline">Eq. 2.3.4</span></div>
+                <div className="flex items-center justify-between font-mono text-label-sm"><span className="flex items-center gap-1 font-semibold text-primary"><Icon n="calculate" className="text-sm" />Cost-to-Ability calculation</span></div>
                 <div className="p-space-xs bg-surface-container-lowest rounded font-mono text-label-sm flex justify-between"><span>{bhd(a.salary_used)} ÷ {fmt(a.suitability_score)} pts</span><span className={cls("font-bold", ct.text)}>= {fmt(a.cost_to_ability_ratio, 2)} BHD/pt</span></div>
                 {b && <p className="text-body-sm text-on-surface-variant">Salary {a.salary_source === "market" ? "estimated from market P50" : "stated in resume"}; {b.market.salary_delta_pct != null && `${b.market.salary_delta_pct > 0 ? "+" : ""}${fmt(b.market.salary_delta_pct)}% vs market median (${bhd(b.market.salary_p50)}).`} Market ratio ≈ {fmt(b.market.market_car, 2)}.</p>}
               </div>
@@ -325,7 +325,6 @@ function Drawer({ id, threshold, onClose, onChanged }: { id: number; threshold: 
                   <p>{ev?.summary}</p>
                   <div className="p-space-xs bg-surface-container rounded-lg flex items-center gap-2"><Icon n="thumb_up" className="text-secondary text-sm" />
                     <span className="font-mono text-label-sm text-on-surface">Recommendation: {ev?.recommendation?.action}</span></div>
-                  <span className="font-mono text-label-sm text-outline">Engine: {ev?.engine}</span>
                 </div>
               </div>
               <div className="flex flex-col gap-space-sm">

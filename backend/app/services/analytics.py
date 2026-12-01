@@ -116,11 +116,11 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
 
     n = len(apps) or 1
     funnel_counts = [
-        ("Applied Submissions", "Raw PDF & DOCX received", len(apps)),
-        ("LLM Semantically Parsed", "Structured profile extracted", parsed),
-        ("Suitability Scored", "Weighted rubric evaluation", len(scored)),
+        ("Applications", "CVs received", len(apps)),
+        ("CV Read", "Profile extracted from the CV", parsed),
+        ("Scored", "Scored against the job criteria", len(scored)),
         (f"Recommended (≥ {threshold:g})", "Meets job threshold", kpis["recommended"]),
-        ("Interview Stage", "Shortlisted / interview / hired", kpis["in_interview"]),
+        ("Interview Stage", "Shortlisted, interviewing or hired", kpis["in_interview"]),
     ]
     funnel = [{"stage": s, "hint": h, "count": c, "pct": round(100 * c / n, 1)} for s, h, c in funnel_counts]
 

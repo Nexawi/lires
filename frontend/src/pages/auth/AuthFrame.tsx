@@ -12,7 +12,7 @@ export function AuthFrame({ children, side }: { children: ReactNode; side?: Reac
           <img src="/favicon.svg" className="h-10 w-10" alt="" />
           <div>
             <div className="text-headline-md font-bold tracking-tight uppercase">LIRES</div>
-            <div className="font-mono text-label-sm text-primary uppercase tracking-wider">LLM-Based Intelligent Recruitment Evaluation System</div>
+            <div className="font-mono text-label-sm text-primary uppercase tracking-wider">AI-assisted recruitment</div>
           </div>
         </Link>
         <div className="relative max-w-lg">

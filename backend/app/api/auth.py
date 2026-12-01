@@ -214,6 +214,18 @@ def me():
     return jsonify(user=current_user.to_dict())
 
 
+@bp.put("/auth/me")
+@roles(*AUTHENTICATED)
+def update_me():
+    """Account preferences the user controls themselves. Only the email-notification switch is accepted here;
+    identity, role and company never change through this endpoint."""
+    body = request.get_json(silent=True) or {}
+    if "notify_email" in body:
+        current_user.notify_email = body["notify_email"] is True or str(body["notify_email"]).lower() == "true"
+        db.session.commit()
+    return jsonify(user=current_user.to_dict())
+
+
 @bp.post("/auth/change-password")
 @roles(*AUTHENTICATED)
 def change_password():

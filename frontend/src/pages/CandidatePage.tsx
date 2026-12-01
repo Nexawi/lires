@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, download, errMsg } from "../api/client";
 import type { Candidate, Skill } from "../api/types";
 import { PageHeader } from "../components/Shell";
-import { ErrorBox, Icon, Loading, ScoreText, SectionTitle, Segmented, Spinner, useToast } from "../components/ui";
+import { ErrorBox, Icon, Loading, ScoreText, SectionTitle, Spinner, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { bhd, cls, dateTime, EDU, EDU_LABEL, fmt, STATUS } from "../lib/format";
 
@@ -16,7 +16,6 @@ export default function CandidatePage() {
   const [form, setForm] = useState<Record<string, any>>({});
   const [skills, setSkills] = useState<Skill[]>([]);
   const [newSkill, setNewSkill] = useState("");
-  const [view, setView] = useState<"text" | "json">("text");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -61,11 +60,10 @@ export default function CandidatePage() {
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
       <PageHeader
-        eyebrow={<><button className="hover:text-primary" onClick={() => nav(-1)}>← Back</button><span>/</span><span>Candidate #{c.candidate_id}</span>
-          <span className="chip-neutral">Parsed by {pd._engine || "LLM"}</span>
-          {c.registered ? <span className="chip-indigo"><Icon n="person" className="text-xs" />LIRES account · managed by the candidate</span>
+        eyebrow={<><button className="hover:text-primary" onClick={() => nav(-1)}>← Back</button><span>/</span><span>Candidate</span>
+          {c.registered ? <span className="chip-indigo"><Icon n="person" className="text-xs" />Applied with own account</span>
             : c.verified ? <span className="chip-emerald"><Icon n="verified" className="text-xs" />HR verified</span> : <span className="chip-amber">Awaiting HR verification</span>}</>}
-        title={c.registered ? `${c.name} — Candidate Profile` : `${c.name} — Parsed Profile Verification`}
+        title={c.registered ? c.name : `${c.name} — Check the profile`}
         actions={<>
           <button className="btn-secondary" onClick={() => download(`/candidates/${id}/resume`, c.resume_filename || "resume")}><Icon n="attach_file" />{c.resume_filename}</button>
           {can("manager") && <button className="btn-outline hover:text-error" onClick={erase}><Icon n="delete_forever" />{c.registered ? "Remove our applications" : "Erase data"}</button>}
@@ -79,17 +77,15 @@ export default function CandidatePage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
         <div className="xl:col-span-5 card flex flex-col gap-space-md xl:sticky xl:top-[148px]">
-          <SectionTitle icon="article" title="Source document" sub="Extracted text — skills detected by the parser are highlighted."
-            right={<Segmented value={view} onChange={setView} options={[{ v: "text", label: "Text" }, { v: "json", label: "LLM JSON" }]} />} />
+          <SectionTitle icon="article" title="CV text" sub="Skills found in the CV are highlighted." />
           <div className="bg-surface-container-lowest rounded-lg p-space-md max-h-[64vh] overflow-y-auto">
-            {view === "text" ? <pre className="whitespace-pre-wrap font-body text-body-sm text-on-surface-variant leading-relaxed">{highlighted || "No text extracted."}</pre>
-              : <pre className="whitespace-pre-wrap font-mono text-label-sm text-on-surface-variant">{JSON.stringify(pd, null, 2)}</pre>}
+            <pre className="whitespace-pre-wrap font-body text-body-sm text-on-surface-variant leading-relaxed">{highlighted || "No text could be read from this file."}</pre>
           </div>
         </div>
 
         <div className="xl:col-span-7 flex flex-col gap-space-lg">
           <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="badge" title="Structured profile" sub="Correct anything the model misread. Edits are audited with your name and a timestamp." />
+            <SectionTitle icon="badge" title="Structured profile" sub="Correct anything the AI misread. Your changes are recorded with your name and the time." />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
               <L label="Full name"><input className="input" {...f("name")} /></L>
               <L label="Current title"><input className="input" {...f("current_title")} /></L>
@@ -99,13 +95,13 @@ export default function CandidatePage() {
               <L label="Total experience (years)"><input className="input font-mono" type="number" step={0.5} {...f("years_experience")} /></L>
               <L label="Highest education level"><select className="select" {...f("highest_education_level")}>{EDU.map((e) => <option key={e} value={e}>{EDU_LABEL[e] === "Any" ? "None detected" : EDU_LABEL[e]}</option>)}</select></L>
               <L label="Education (detail)"><input className="input" {...f("education")} /></L>
-              <L label="Expected monthly salary (BHD) — blank uses market P50"><input className="input font-mono" type="number" {...f("expected_salary")} /></L>
-              <L label="Consent"><div className="h-[38px] flex items-center font-mono text-label-md">{c.consent ? <span className="text-secondary">PDPL consent recorded</span> : <span className="text-error">No consent</span>}</div></L>
+              <L label="Expected monthly salary (BHD) — leave blank to use the market median"><input className="input font-mono" type="number" {...f("expected_salary")} /></L>
+              <L label="Consent"><div className="h-[38px] flex items-center font-mono text-label-md">{c.consent ? <span className="text-secondary">Consent given</span> : <span className="text-error">No consent</span>}</div></L>
             </div>
           </div>
 
           <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="psychology" tone="text-secondary" title={`Extracted skills (${skills.length})`} sub="Proficiency is the model's 0–100 evidence-depth estimate. Manual edits are stored with source = manual."
+            <SectionTitle icon="psychology" tone="text-secondary" title={`Extracted skills (${skills.length})`} sub="Proficiency (0–100) reflects how much evidence the CV gives for each skill."
               right={<div className="flex items-center gap-1"><input className="input h-8 w-48" placeholder="Add skill…" value={newSkill} onChange={(e) => setNewSkill(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && newSkill.trim()) { setSkills((s) => [...s, { skill_name: newSkill.trim(), proficiency_level: 60, source: "manual" }]); setNewSkill(""); } }} />
                 <button className="btn-icon" onClick={() => { if (newSkill.trim()) { setSkills((s) => [...s, { skill_name: newSkill.trim(), proficiency_level: 60, source: "manual" }]); setNewSkill(""); } }}><Icon n="add" className="text-base" /></button></div>} />
@@ -139,11 +135,11 @@ export default function CandidatePage() {
           )}
 
           <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="assignment" title="Applications" sub="The same person across batches powers organisational benchmarking (FR-07)." />
+            <SectionTitle icon="assignment" title="Applications" sub="Jobs this person has applied to at your company." />
             {(c.applications || []).map((a) => (
               <div key={a.application_id} className="flex items-center justify-between p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high">
                 <div><div className="text-body-md font-semibold">{a.job_title} <span className="chip-neutral ml-1">{a.job_code}</span></div>
-                  <div className="font-mono text-label-sm text-outline">Tracking {a.tracking_code} · {dateTime(a.submitted_at)} · rank #{a.rank ?? "—"} · {bhd(a.salary_used)}</div></div>
+                  <div className="font-mono text-label-sm text-outline">{dateTime(a.submitted_at)} · rank #{a.rank ?? "—"} · {bhd(a.salary_used)}</div></div>
                 <div className="flex items-center gap-space-sm">
                   <span className={STATUS[a.status]?.chip || "chip-neutral"}>{STATUS[a.status]?.label}</span>
                   <ScoreText v={a.suitability_score} />

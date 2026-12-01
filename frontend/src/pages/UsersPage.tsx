@@ -7,11 +7,11 @@ import { ROLE_LABEL, useAuth } from "../lib/auth";
 import { cls, dateTime, initials } from "../lib/format";
 
 const PERMS: [string, Role[]][] = [
-  ["Upload resumes (UC-01)", ["manager", "recruiter"]], ["Create / edit job postings & rubrics (UC-02)", ["manager"]],
-  ["View scores & rankings (UC-03)", ["manager", "recruiter"]], ["Compare candidates (UC-04)", ["manager", "recruiter"]],
-  ["Generate / export reports (UC-05, UC-08)", ["manager", "recruiter"]], ["Change hiring stage / finalize", ["manager"]],
-  ["Schedule interviews", ["manager", "recruiter"]], ["View analytics dashboard (UC-06)", ["manager", "recruiter"]],
-  ["Manage company users (UC-07)", ["admin", "manager"]], ["Approve / suspend companies", ["admin"]],
+  ["Upload CVs", ["manager", "recruiter"]], ["Create and edit jobs and criteria", ["manager"]],
+  ["View scores and rankings", ["manager", "recruiter"]], ["Compare candidates", ["manager", "recruiter"]],
+  ["Generate and export reports", ["manager", "recruiter"]], ["Change hiring stage / finalize", ["manager"]],
+  ["Schedule interviews", ["manager", "recruiter"]], ["View analytics", ["manager", "recruiter"]],
+  ["Manage company users", ["admin", "manager"]], ["Approve / suspend companies", ["admin"]],
   ["Change system settings", ["admin"]], ["See candidates' CVs", ["manager", "recruiter"]],
 ];
 const MATRIX: Role[] = ["admin", "manager", "recruiter"];
@@ -52,7 +52,7 @@ export default function UsersPage() {
 
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-11 Role-based access control · UC-07 Manage Users</span>}
+      <PageHeader eyebrow={<span className="uppercase tracking-wider">Team & access</span>}
         title={admin ? "Platform Users" : `Users — ${me?.company?.name || ""}`}
         actions={canManage && <button className="btn-primary" onClick={() => { setError(""); setEdit({ role: "recruiter", is_active: true }); }}><Icon n="person_add" />Add user</button>} />
 
@@ -93,7 +93,7 @@ export default function UsersPage() {
         </div>
         <div className="xl:col-span-4 card flex flex-col gap-space-sm">
           <span className="text-headline-sm">Permission matrix</span>
-          <p className="text-body-sm text-on-surface-variant">Enforced by the Flask API on every request — the UI only mirrors it.</p>
+          <p className="text-body-sm text-on-surface-variant">What each role can do. Permissions are checked by the server on every action.</p>
           <table className="w-full text-body-sm mt-1">
             <thead><tr><th className="th px-1">Capability</th>{MATRIX.map((r) => <th key={r} className="th px-1 text-center">{r.slice(0, 5)}</th>)}</tr></thead>
             <tbody>{PERMS.map(([p, rs]) => (

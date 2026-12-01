@@ -131,7 +131,7 @@ def process_application(application_id: int, user_id: int | None = None):
     first_time = app.evaluated_at is None  # re-scores don't re-notify the candidate
     if first_time and not any(e.status == "processing" for e in app.events):
         record_event(app, "processing")
-    _stage(app, "Extracting resume text")
+    _stage(app, "Extracting text")
 
     try:
         cand = app.candidate
@@ -151,7 +151,7 @@ def process_application(application_id: int, user_id: int | None = None):
         else:
             # company-uploaded CV (v1 behaviour) — skipped for HR-verified profiles
             if not cand.verified:
-                _stage(app, "LLM semantic parsing")
+                _stage(app, "Reading the CV")
                 parsed = engine.parse_resume(text)
                 profile = {**parsed.data, "_engine": parsed.engine}
                 _apply_profile(cand, profile, keep_identity=(app.source == "portal"))
@@ -160,14 +160,14 @@ def process_application(application_id: int, user_id: int | None = None):
             profile = cand.parsed_data_json or {}
 
         # 2. evaluation against the job rubric (FR-04)
-        _stage(app, "Scoring against rubric")
+        _stage(app, "Scoring against the criteria")
         job = app.job
         job_dict = job.to_dict(stats=False)
         ev = engine.evaluate(profile, text, job_dict)
         score, breakdown = weighted_score(ev.data["criteria"], job_dict["criteria"])
 
         # 3. market benchmark + cost-to-ability ratio (FR-08, FR-09)
-        _stage(app, "Market benchmarking")
+        _stage(app, "Comparing with the market")
         if cand.expected_salary:
             salary, source = cand.expected_salary, "resume"
         else:
@@ -230,7 +230,7 @@ def _parse_registered(app: Application, cand: Candidate, engine: LLMEngine, text
     """Profile for CV `version`: reuse a stored parse of that version, otherwise ask the LLM once."""
     if cand.parse_cv_version == version and cand.cv_version == version:
         return dict(cand.parsed_data_json or {})
-    _stage(app, "LLM semantic parsing")
+    _stage(app, "Reading the CV")
     parsed = engine.parse_resume(text)
     profile = {**parsed.data, "_engine": parsed.engine}
     # The CV may have been replaced while the LLM was reading the old one: only store this parse if the candidate

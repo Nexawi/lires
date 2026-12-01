@@ -9,3 +9,7 @@ backend/uploads/
 backend/instance/
 frontend/tsconfig.tsbuildinfo
 .superpowers/
+
+# test coverage data
+.coverage
+htmlcov/

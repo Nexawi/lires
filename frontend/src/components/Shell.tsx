@@ -36,9 +36,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const [q, setQ] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {  // cheap cached endpoint; refreshed when leaving/entering Settings (where it can change)
-    api.get("/engine-status").then((r) => setEngine(r.data)).catch(() => {});
-  }, [loc.pathname === "/settings"]); // eslint-disable-line react-hooks/exhaustive-deps
+  const admin = can("admin");
+  useEffect(() => {  // platform admin only; refreshed when leaving/entering Settings (where it can change)
+    if (admin) api.get("/engine-status").then((r) => setEngine(r.data)).catch(() => {});
+  }, [admin, loc.pathname === "/settings"]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -131,18 +132,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
         <div className="w-full px-gutter bg-surface-container-low/50 py-space-xs flex items-center justify-between text-on-surface-variant">
           <div className="flex items-center gap-space-md overflow-x-auto font-mono text-label-sm">
-            <span className="flex items-center gap-space-xs">
-              <Icon n="neurology" className="text-sm text-primary" />
-              <span className="text-on-surface">Engine:</span>
-              <span className={llmOn ? "text-primary-fixed-dim" : "text-tertiary"}>{engine.active_engine || "checking…"}</span>
-            </span>
-            <span className="text-outline-variant">•</span>
-            <span className="flex items-center gap-space-xs">
+            {admin ? <span className="flex items-center gap-space-xs">
               <span className={cls("w-1.5 h-1.5 rounded-full", llmOn ? "bg-secondary" : "bg-tertiary")} />
-              {llmOn ? "Ollama connected" : "LLM offline — deterministic fallback"}
-            </span>
-            <span className="text-outline-variant hidden sm:inline">•</span>
-            <span className="hidden sm:flex items-center gap-space-xs"><Icon n="shield" className="text-sm text-tertiary" />Audit: compliance logged · Advisory only</span>
+              {!engine.active_engine ? "Checking AI evaluation…" : llmOn ? "AI evaluation online" : "AI model offline — rule-based backup in use"}
+            </span> : <span className="flex items-center gap-space-xs"><Icon n="info" className="text-sm text-outline" />AI scores are advisory — hiring decisions are yours</span>}
           </div>
           <div className="flex items-center gap-space-sm">
             {staff && <>

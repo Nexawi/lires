@@ -96,6 +96,8 @@ class Config:
 
     # ---- v2: accounts, email and notifications ----
     APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:5173").rstrip("/")  # links in emails
+    # Quick sign-in panel on the login page; it only lists demo accounts that exist (created by `flask seed`)
+    SHOW_DEMO_ACCOUNTS = _bool("SHOW_DEMO_ACCOUNTS", True)
     REQUIRE_EMAIL_VERIFICATION = _bool("REQUIRE_EMAIL_VERIFICATION", True)
     VERIFY_TTL_H = int(os.getenv("VERIFY_TTL_H", "72"))
     RESET_TTL_MIN = int(os.getenv("RESET_TTL_MIN", "60"))

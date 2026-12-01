@@ -59,8 +59,8 @@ export default function BenchmarkPage() {
 
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-06 Local · FR-07 Organisational · FR-08 Market — UC-04 Compare Candidates</span>}
-        title="Multi-Level Candidate Benchmark Comparison"
+      <PageHeader eyebrow={<span className="uppercase tracking-wider">Compare up to 4 candidates</span>}
+        title="Candidate Comparison"
         chips={<span className="pill bg-primary-container/20 text-primary">{ids.length}/4 selected</span>}
         actions={<>
           <button className="btn-secondary" disabled={ids.length < 2} onClick={() => download(`/compare/export.csv?ids=${ids.join(",")}`, "comparison.csv")}><Icon n="file_download" />Export CSV</button>
@@ -145,7 +145,7 @@ export default function BenchmarkPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
             <div className="lg:col-span-6 card flex flex-col gap-space-sm">
-              <SectionTitle icon="radar" title="Competency Radar" sub={sameJob ? "Per-criterion LLM scores vs. batch average (dashed)." : "Shown for the first candidate's rubric."} />
+              <SectionTitle icon="radar" title="Competency Radar" sub={sameJob ? "Score per criterion vs. the average applicant for the job (dashed)." : "Shown for the first candidate's rubric."} />
               <div className="h-80"><ResponsiveContainer>
                 <RadarChart data={radar} outerRadius="72%">
                   <PolarGrid stroke="#464555" /><PolarAngleAxis dataKey="criterion" tick={AX} /><PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />

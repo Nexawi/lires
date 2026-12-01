@@ -79,7 +79,7 @@ def apply_runtime_settings(app):
 
 
 @bp.get("/engine-status")
-@roles("admin", "manager", "recruiter")
+@roles("admin")
 def engine_status():
     """Cheap endpoint for the header strip; cached for 30 s so navigation never waits on an Ollama probe."""
     cache = current_app.extensions.setdefault("engine_status_cache", {"t": 0.0, "v": None})
@@ -91,7 +91,7 @@ def engine_status():
 
 
 @bp.get("/settings")
-@roles("admin", "manager", "recruiter")
+@roles("admin")
 def get_settings():
     cfg = current_app.config
     eng = current_app.extensions["lires"]["engine"]

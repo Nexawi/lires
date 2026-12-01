@@ -90,7 +90,7 @@ def test_stuck_processing_applications_are_requeued_on_startup(client, tmp_path)
     """A server restart mid-evaluation left applications in 'processing' forever."""
     with client.app.app_context():
         a = Application.query.first()
-        a.status, a.stage_note, a.finalized = "processing", "LLM semantic parsing", False
+        a.status, a.stage_note, a.finalized = "processing", "Reading the CV", False
         db.session.commit()
         aid = a.application_id
     from app.services.pipeline import recover_stuck
@@ -134,8 +134,8 @@ def test_sqlite_concurrent_writes_do_not_lock(client):
 
 
 def test_settings_hide_database_host_from_recruiters(client):
-    s = client.get("/api/settings", headers=login(client)).json
-    assert s["database"]["host"] in (None, "hidden", "local file")
+    # tightened in the production cleanup: system settings are now admin-only altogether
+    assert client.get("/api/settings", headers=login(client)).status_code == 403
 
 
 # ---------------- findings from the code-review subagent ----------------

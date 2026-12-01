@@ -46,7 +46,7 @@ export default function ApplicationDetailPage() {
           <div>
             <span className="label">{a.job.company_name} · {a.job.code}</span>
             <h1 className="text-headline-lg">{a.job.title}</h1>
-            <p className="font-mono text-label-md text-on-surface-variant">Applied {date(a.submitted_at)} · CV version {a.cv_version ?? "—"}</p>
+            <p className="font-mono text-label-md text-on-surface-variant">Applied {date(a.submitted_at)}</p>
           </div>
           <div className="flex gap-space-sm">
             {a.can_withdraw && <button className="btn-outline" onClick={withdraw}><Icon n="undo" className="text-base" />Withdraw</button>}

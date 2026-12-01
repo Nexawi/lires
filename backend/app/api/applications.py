@@ -74,7 +74,7 @@ def upload():
     if not files:
         return err("No files received")
     if len(files) > current_app.config["MAX_BATCH_FILES"]:
-        return err(f"Batch limit is {current_app.config['MAX_BATCH_FILES']} files (FR-01)")
+        return err(f"You can upload up to {current_app.config['MAX_BATCH_FILES']} files at once")
     created, rejected = create_applications(job, files, current_user.user_id)
     audit("resume.uploaded", "job", job.job_id, current_user.user_id, count=len(created), rejected=len(rejected))
     submit(claim_many(created))
@@ -230,7 +230,7 @@ def bulk_status():
 def reevaluate(aid):
     app = get_scoped_or_404(Application, aid)
     if app.finalized:
-        return err("Evaluation is finalized and immutable (NFR-08)", 409)
+        return err("This evaluation is finalized and can no longer be changed", 409)
     if "withdrawn" in (app.status, app.hold_status):
         return err("The candidate withdrew this application", 409)
     if not claim(app, "Queued for re-evaluation"):
@@ -260,7 +260,7 @@ def finalize(aid):
 def delete_application(aid):
     app = get_scoped_or_404(Application, aid)
     if app.finalized:
-        return err("Finalized evaluations are immutable and cannot be deleted (NFR-08)", 403)
+        return err("Finalized evaluations cannot be deleted", 403)
     job_id = app.job_id
     audit("application.deleted", "application", aid, current_user.user_id, commit=False)
     db.session.delete(app)

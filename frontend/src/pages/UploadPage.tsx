@@ -7,7 +7,7 @@ import { ErrorBox, Icon, ScoreText, SectionTitle, Spinner, useToast } from "../c
 import { useBatch } from "../lib/batch";
 import { cls, dateTime, fmt, STATUS } from "../lib/format";
 
-const STAGES = ["Queued", "Extracting resume text", "LLM semantic parsing", "Scoring against rubric", "Market benchmarking", "Completed"];
+const STAGES = ["Queued", "Extracting text", "Reading the CV", "Scoring against the criteria", "Comparing with the market", "Completed"];
 const MAX_FILES = 50, MAX_MB = 10;
 
 interface Row { application_id: number; status: string; stage_note?: string; suitability_score?: number | null; candidate_name: string;
@@ -64,7 +64,7 @@ export default function UploadPage() {
     setRejected(bad);
     setFiles((fs) => {
       const merged = [...fs, ...good.filter((g) => !fs.some((f) => f.name === g.name && f.size === g.size))];
-      if (merged.length > MAX_FILES) { setError(`Batch limit is ${MAX_FILES} files (FR-01). Extra files were dropped.`); }
+      if (merged.length > MAX_FILES) { setError(`You can upload up to ${MAX_FILES} files at once. Extra files were not added.`); }
       return merged.slice(0, MAX_FILES);
     });
   }
@@ -81,7 +81,7 @@ export default function UploadPage() {
       setRows((rs) => [...created.map((a, i) => ({ application_id: a.application_id, status: a.status, stage_note: a.stage_note,
         candidate_name: a.candidate?.name || files[i]?.name, candidate_id: a.candidate_id, file: a.candidate?.resume_filename })), ...rs]);
       setRejected((x) => [...x, ...r.data.rejected]);
-      toast(`${created.length} resume(s) accepted — LLM pipeline started.`, "info");
+      toast(`${created.length} CV(s) accepted — evaluation started.`, "info");
       setFiles([]);
     } catch (e) { setError(errMsg(e)); } finally { setProgress(null); }
   }
@@ -92,9 +92,9 @@ export default function UploadPage() {
 
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-01 · FR-02 · UC-01 — batch upload up to 50 PDF/DOCX files</span>}
+      <PageHeader eyebrow={<span className="uppercase tracking-wider">Upload up to 50 PDF or DOCX CVs at once</span>}
         title="Resume Upload & Processing"
-        chips={inFlight > 0 && <span className="pill bg-primary-container/20 text-primary"><Spinner className="text-sm" />{inFlight} in pipeline</span>}
+        chips={inFlight > 0 && <span className="pill bg-primary-container/20 text-primary"><Spinner className="text-sm" />{inFlight} being evaluated</span>}
         actions={<>
           <select className="select w-auto" value={job?.status === "closed" ? "" : job?.job_id || ""} onChange={(e) => setJobId(Number(e.target.value))}>
             {job?.status === "closed" && <option value="">Select an open requisition…</option>}
@@ -168,7 +168,6 @@ export default function UploadPage() {
                         {STAGES.map((s, i) => <div key={s} title={s} className={cls("h-1 rounded-full", r.status === "failed" ? "bg-error/60" : i <= stageIdx ? (i === STAGES.length - 1 ? "bg-secondary" : "bg-primary") : "bg-surface-container-highest")} />)}
                       </div>
                       {r.error && <span className="font-mono text-label-sm text-error">{r.error}</span>}
-                      {r.engine && <span className="font-mono text-label-sm text-outline">Engine: {r.engine}</span>}
                     </div>
                   );
                 })}
@@ -179,13 +178,13 @@ export default function UploadPage() {
 
         <div className="xl:col-span-5 flex flex-col gap-space-md">
           <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="schema" tone="text-secondary" title="Evaluation Pipeline" sub="Report Figure 13 / 14 — every resume follows the same validated path." />
-            {[["upload_file", "Validate", "Extension, size and magic-byte checks; unreadable files are rejected."],
-              ["text_snippet", "Extract", "pdfplumber (PDF) / python-docx (DOCX) raw text extraction."],
-              ["neurology", "Parse (LLM)", "Llama 3 via Ollama returns a JSON-schema profile; email/phone are redacted before the prompt."],
-              ["tune", "Score", "Per-criterion LLM scores → backend applies rubric weights → 0–100 suitability."],
-              ["finance", "Benchmark", "Market salary (RapidAPI / GCC dataset, cached) → Cost-to-Ability ratio."],
-              ["description", "Report", "Evaluation report generated, batch re-ranked, audit entry written."]].map(([ic, t, d], i) => (
+            <SectionTitle icon="schema" tone="text-secondary" title="What happens to each CV" sub="Every CV follows the same steps." />
+            {[["upload_file", "Validate", "File type and size are checked; unreadable files are rejected."],
+              ["text_snippet", "Extract", "The text is read from the PDF or Word file."],
+              ["neurology", "Read", "The AI builds a profile: experience, education and skills. Contact details are hidden from the AI."],
+              ["tune", "Score", "Each criterion is scored with evidence from the CV, then weighted into a 0–100 suitability score."],
+              ["finance", "Benchmark", "Compared with the other applicants and the market salary for the role."],
+              ["description", "Report", "A report is created and the applicants for the job are re-ranked."]].map(([ic, t, d], i) => (
               <div key={t} className="flex items-start gap-space-sm">
                 <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center flex-shrink-0"><Icon n={ic} className="text-base text-primary" /></div>
                 <div><div className="font-mono text-label-md text-on-surface">{i + 1}. {t}</div><div className="text-body-sm text-on-surface-variant">{d}</div></div>

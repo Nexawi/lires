@@ -129,7 +129,7 @@ export default function RubricsPage() {
                   {!c.keywords.length && locked && <span className="font-mono text-label-sm text-outline">Scored from {c.type || "skills"} evidence</span>}
                 </div>
               </div>
-              <textarea className="textarea text-body-sm" rows={2} disabled={locked} placeholder="Guidance for the LLM evaluator (what good evidence looks like)…"
+              <textarea className="textarea text-body-sm" rows={2} disabled={locked} placeholder="What good evidence for this criterion looks like (helps the AI score it)…"
                 value={c.description || ""} onChange={(e) => upd(i, { description: e.target.value })} />
             </div>
           ))}
@@ -158,7 +158,7 @@ export default function RubricsPage() {
             <SectionTitle icon="calculate" tone="text-tertiary" title="How the score is computed" />
             <code className="font-mono text-label-md text-tertiary bg-surface-container-lowest p-space-sm rounded">Suitability = Σ (criterion score × weight) ÷ Σ weight</code>
             <code className="font-mono text-label-md text-tertiary bg-surface-container-lowest p-space-sm rounded">Cost-to-Ability = Expected salary (BHD) ÷ Suitability</code>
-            <p className="text-body-sm text-on-surface-variant">The LLM proposes a 0–100 score with evidence per criterion; the backend applies these weights so every candidate in the batch is scored identically. Scores ≥ {job.threshold} are recommended.</p>
+            <p className="text-body-sm text-on-surface-variant">The AI scores each criterion from 0 to 100 with evidence from the CV; these weights are then applied the same way to every applicant. Scores ≥ {job.threshold} are recommended.</p>
           </div>
           <div className="card flex flex-col gap-1 font-mono text-label-sm text-on-surface-variant">
             <span className="label mb-1">Job constraints</span>

@@ -5,7 +5,7 @@ import type { ReportDoc } from "../api/types";
 import { InterviewDialog } from "../components/InterviewDialog";
 import { ErrorBox, Icon, Loading, Spinner, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { bhd, carTone, cls, dateTime, fmt, scoreTone, STATUS } from "../lib/format";
+import { bhd, carTone, cls, dateTime, engineLabel, fmt, scoreTone, STATUS } from "../lib/format";
 
 const STAGES = [{ v: "interview", label: "Schedule Interview…" }, { v: "shortlisted", label: "Shortlist / HR Round" },
   { v: "hold", label: "Talent Pool / Hold" }, { v: "rejected", label: "Decline Candidate" }];
@@ -42,18 +42,14 @@ export default function ReportDetailPage() {
           <nav className="flex items-center gap-space-xs font-mono text-label-sm text-outline flex-wrap">
             <Link to="/reports" className="hover:text-primary">Evaluation Reports</Link><span>/</span><span className="text-on-surface-variant">{h.job_code}</span><span>/</span>
             <span className="text-on-surface font-semibold">{h.candidate_name}</span>
-            <span className="px-space-xs py-0.5 rounded bg-surface-container text-primary-fixed-dim uppercase">Dossier #REP-{d.report_id}</span>
-          </nav>
+                      </nav>
           <div className="flex items-center gap-space-sm flex-wrap font-mono text-label-sm">
-            <span className="inline-flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container text-on-surface-variant"><Icon n="fingerprint" className="text-sm text-outline" />sha256 {d.content_hash.slice(0, 10)}…{d.content_hash.slice(-4)}
-              <span className={d.integrity_ok ? "text-secondary" : "text-error"}>{d.integrity_ok ? "verified" : "MISMATCH"}</span></span>
-            {d.finalized ? <span className="pill bg-secondary-container/20 text-secondary text-label-sm"><span className="w-1.5 h-1.5 rounded-full bg-secondary" />Finalized & immutable (NFR-08)</span>
-              : <span className="pill bg-tertiary-container/20 text-tertiary text-label-sm">Draft — re-generated on re-evaluation</span>}
-            <span className="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded bg-surface-container text-primary"><Icon n="neurology" className="text-sm" />{r.audit.engine}</span>
+            {!d.integrity_ok && <span className="pill bg-error-container/30 text-error text-label-sm"><Icon n="warning" className="text-sm" />This report was changed after it was finalized</span>}
+            {d.finalized ? <span className="pill bg-secondary-container/20 text-secondary text-label-sm"><span className="w-1.5 h-1.5 rounded-full bg-secondary" />Finalized — locked</span>
+              : <span className="pill bg-tertiary-container/20 text-tertiary text-label-sm">Draft — updates if the application is re-scored</span>}
           </div>
         </div>
         <div className="flex items-center gap-space-sm flex-wrap">
-          <button className="btn-ghost" onClick={() => download(`/reports/${d.report_id}/json`, "report.json")}><Icon n="data_object" className="text-base" />JSON</button>
           <button className="btn-ghost" onClick={() => download(`/reports/${d.report_id}/csv`, "report.csv")}><Icon n="table_view" className="text-base" />CSV</button>
           <button className="btn-ghost" onClick={() => window.print()}><Icon n="print" className="text-base" />Print</button>
           {!d.finalized && <button className="btn-secondary" disabled={!!busy} onClick={() => act("regen", () => api.post(`/applications/${aid}/report`), "Report regenerated")}>
@@ -111,7 +107,7 @@ export default function ReportDetailPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
           <div className="lg:col-span-7 flex flex-col gap-space-lg">
-            <Article icon="psychology" title="Automated Executive Synopsis" right={<span className="chip-neutral">{r.audit.engine}</span>}>
+            <Article icon="psychology" title="Summary">
               <p className="text-body-md text-on-surface-variant leading-relaxed">{r.synopsis}</p>
               <div className="grid grid-cols-3 gap-space-sm pt-space-xs">
                 {[...r.criteria].sort((a, b2) => b2.score - a.score).slice(0, 3).map((c) => (
@@ -124,12 +120,12 @@ export default function ReportDetailPage() {
               </div>
             </Article>
 
-            <Article icon="tune" tone="text-secondary" title="Dimension-by-Dimension Competency Assessment" right={<span className="chip-neutral text-on-surface">Aggregate {fmt(s.suitability)}%</span>}>
+            <Article icon="tune" tone="text-secondary" title="Score by Criterion" right={<span className="chip-neutral text-on-surface">Aggregate {fmt(s.suitability)}%</span>}>
               {r.criteria.map((c) => (
                 <div key={c.name} className="flex flex-col gap-1.5 p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container-high/60">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0"><span className="text-headline-sm font-semibold truncate">{c.name}</span><span className="chip-neutral">Weight {c.weight}%</span>
-                      {c.source === "heuristic" && <span className="chip-amber" title="Model skipped this criterion; deterministic evaluator filled it">fallback</span>}</div>
+                      {c.source === "heuristic" && <span className="chip-amber" title="Scored by the rule-based backup">backup score</span>}</div>
                     <div className="flex items-center gap-space-sm font-mono"><span className={cls("text-label-md font-bold", scoreTone(c.score).text)}>{fmt(c.score, 0)}%</span>
                       <span className="text-label-sm text-outline">({fmt(c.points, 2)} / {fmt(c.max_points, 0)} pts)</span></div>
                   </div>
@@ -170,7 +166,7 @@ export default function ReportDetailPage() {
           </div>
 
           <div className="lg:col-span-5 flex flex-col gap-space-lg">
-            <Article icon="stacked_line_chart" title="Multi-Level Benchmark Calibration" right={<span className="chip-neutral">FR-08 engine</span>}>
+            <Article icon="stacked_line_chart" title="How the Candidate Compares">
               <div className="p-space-md bg-surface-container-lowest rounded-lg flex flex-col gap-space-sm">
                 <Cal label={`${h.candidate_name}`} v={s.suitability} tone="bg-secondary" bold />
                 <Cal label={`Current batch ${h.job_code} (N=${b.local.batch_size})`} v={b.local.batch_avg} refv={s.suitability} tone="bg-outline" />
@@ -181,10 +177,10 @@ export default function ReportDetailPage() {
               <span className="font-mono text-label-sm text-outline">Market source: {b.market.source} · fetched {dateTime(b.market.fetched_at)}</span>
             </Article>
 
-            <Article icon="payments" tone="text-secondary" title="Capital Efficiency Index" right={<span className={ct.chip}>{ct.label}</span>}>
+            <Article icon="payments" tone="text-secondary" title="Cost-to-Ability Ratio" right={<span className={ct.chip}>{ct.label}</span>}>
               <div className="p-space-md bg-surface-container-lowest rounded-lg flex flex-col gap-space-sm text-body-sm">
                 <KV k="Expected monthly compensation" v={bhd(s.salary_used)} />
-                <KV k="Salary source" v={s.salary_source === "market" ? "Market P50 (not stated in resume)" : "Stated in resume"} />
+                <KV k="Salary source" v={s.salary_source === "market" ? "Market median (not stated in CV)" : "Stated in CV"} />
                 <KV k="Validated ability score" v={`${fmt(s.suitability)} points`} tone="text-secondary" />
                 <div className="h-px bg-surface-container-high" />
                 <div className="flex items-center justify-between"><span className="font-semibold">Cost per ability point</span><span className={cls("text-headline-md font-extrabold font-mono", ct.text)}>{fmt(s.cost_to_ability_ratio, 2)} BHD/pt</span></div>
@@ -199,13 +195,11 @@ export default function ReportDetailPage() {
               <div className="p-space-sm bg-surface-container-low rounded-lg font-mono text-label-sm text-outline">Formula: {s.formula} = {fmt(s.cost_to_ability_ratio, 2)} — lower means more ability per dinar.</div>
             </Article>
 
-            <Article icon="policy" tone="text-outline" title="Audit & Ingestion Metadata" right={<Icon n="lock" className="text-secondary text-base" />}>
+            <Article icon="policy" tone="text-outline" title="Record" right={<Icon n="lock" className="text-secondary text-base" />}>
               <div className="flex flex-col font-mono text-label-sm text-on-surface-variant">
-                <KV k="Ingested document" v={r.audit.document} /><KV k="Uploaded by" v={r.audit.uploaded_by} />
+                <KV k="CV file" v={r.audit.document} /><KV k="Uploaded by" v={r.audit.uploaded_by} />
                 <KV k="Submitted" v={dateTime(r.audit.submitted_at)} /><KV k="Evaluated" v={dateTime(r.audit.evaluated_at)} />
-                <KV k="Processing time" v={r.audit.processing_ms != null ? `${(r.audit.processing_ms / 1000).toFixed(2)} s` : "—"} />
-                <KV k="Parse engine" v={r.audit.parse_engine || "—"} />
-                <KV k="Tokens (prompt / output)" v={r.audit.usage?.prompt_tokens ? `${r.audit.usage.prompt_tokens} / ${r.audit.usage.output_tokens}` : "local / n/a"} tone="text-primary" />
+                <KV k="Scored by" v={engineLabel(r.audit.engine)} />
                 <KV k="Generated by" v={`${d.generated_by_name} · ${dateTime(d.generated_at)}`} />
               </div>
             </Article>

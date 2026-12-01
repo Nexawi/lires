@@ -27,9 +27,9 @@ export default function ReportsPage() {
 
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-09 Report Generation · FR-12 Data Export · UC-05 / UC-08</span>}
+      <PageHeader eyebrow={<span className="uppercase tracking-wider">Evaluation reports · PDF and CSV export</span>}
         title="Evaluation Reports"
-        chips={rows && <><span className="pill bg-surface-container-highest">{rows.length} dossiers</span>
+        chips={rows && <><span className="pill bg-surface-container-highest">{rows.length} reports</span>
           <span className="pill bg-secondary-container/20 text-secondary">{rows.filter((r) => r.finalized).length} finalized</span></>}
         actions={<div className="flex items-center gap-space-sm">
           <Segmented value={scope} onChange={setScope} options={[{ v: "batch", label: "Active batch" }, { v: "all", label: "All jobs" }]} />
@@ -40,11 +40,11 @@ export default function ReportsPage() {
       <div className="bg-surface-container rounded-xl overflow-hidden">
         {!rows ? <Loading /> : rows.length === 0 ? <Empty icon="description" title="No reports yet" hint="Reports are generated automatically when a resume finishes evaluation." /> : (
           <div className="overflow-x-auto"><table className="w-full">
-            <thead><tr className="bg-surface-container-lowest">{["Dossier", "Candidate", "Requisition", "Suitability", "Cost/Ability", "Verdict", "Stage", "Generated", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+            <thead><tr className="bg-surface-container-lowest">{["Report", "Candidate", "Requisition", "Suitability", "Cost/Ability", "Verdict", "Stage", "Generated", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody className="text-body-sm">
               {rows.map((r) => (
                 <tr key={r.report_id} className="hover:bg-[#1E293B]/50 cursor-pointer h-[52px]" onClick={() => nav(`/reports/${r.report_id}`)}>
-                  <td className="td font-mono text-label-md text-primary-fixed-dim">#REP-{r.report_id}{r.finalized && <Icon n="lock" className="text-sm text-secondary ml-1" />}</td>
+                  <td className="td text-label-md">{r.finalized ? <span className="text-secondary inline-flex items-center gap-1"><Icon n="lock" className="text-sm" />Final</span> : <span className="text-on-surface-variant">Draft</span>}</td>
                   <td className="td"><div className="flex items-center gap-space-sm"><Avatar text={r.candidate_initials} size="w-8 h-8" tone="bg-surface-variant text-on-surface" />
                     <div><div className="font-semibold text-on-surface">{r.candidate_name}</div><div className="text-on-surface-variant">{r.current_title}</div></div></div></td>
                   <td className="td"><div className="text-on-surface">{r.job_title}</div><div className="font-mono text-label-sm text-outline">{r.job_code} · rank #{r.rank}</div></td>

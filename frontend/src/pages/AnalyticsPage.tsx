@@ -74,7 +74,7 @@ export default function AnalyticsPage() {
         actions={<>
           {can("admin", "manager") && scope === "job" && (
             <button className="btn-secondary" onClick={rescore} disabled={busy}>
-              {busy ? <Spinner /> : <Icon n="sync" className="text-primary" />} Trigger LLM Re-Scoring
+              {busy ? <Spinner /> : <Icon n="sync" className="text-primary" />} Re-score applicants
             </button>
           )}
           <button className="btn-secondary" onClick={() => download(`/analytics/export.csv${scope === "job" && job ? `?job_id=${job.job_id}` : ""}`, "LIRES_dashboard.csv")}>
@@ -101,9 +101,8 @@ export default function AnalyticsPage() {
             foot="Formula: Salary ÷ Score" footRight={<span className="text-secondary">best {fmt(k.best_car, 2)}</span>} />
           <Kpi label="High-Match Finalists" icon="verified_user" value={<span className="text-secondary">{k.high_match}</span>} unit="candidates"
             foot="Score ≥ 85.0" footRight={`${k.recommended} ≥ threshold ${k.threshold}`} />
-          <Kpi label="LLM Pipeline SLA" icon="bolt" tone="text-secondary" value={<>{fmt(k.avg_latency_s, 2)}<span className="text-label-lg text-outline">s</span></>}
-            unit="avg latency" foot={k.avg_latency_s !== null && k.avg_latency_s <= 10 ? <span className="text-secondary">NFR-01 met (≤ 10 s)</span> : "NFR-01 target ≤ 10 s"}
-            footRight={`${k.failed} unparsed`} />
+          <Kpi label="Evaluation Time" icon="bolt" tone="text-secondary" value={<>{fmt(k.avg_latency_s, 1)}<span className="text-label-lg text-outline">s</span></>}
+            unit="per CV" foot="Average time to score a CV" footRight={`${k.failed} unreadable`} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
@@ -158,8 +157,7 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="lg:col-span-5 card flex flex-col gap-space-md">
-            <SectionTitle icon="filter_alt" tone="text-secondary" title="Recruitment Pipeline Funnel" sub="Progression from ingestion to interview stage."
-              right={<span className="chip-neutral">FR-10 live</span>} />
+            <SectionTitle icon="filter_alt" tone="text-secondary" title="Recruitment Pipeline Funnel" sub="How applicants move from application to interview." />
             <div className="flex flex-col gap-space-xs">
               {d.funnel.map((f, i) => {
                 const last = i === d.funnel.length - 1;
@@ -190,7 +188,7 @@ export default function AnalyticsPage() {
 
         <div className="card flex flex-col gap-space-md">
           <SectionTitle icon="grid_on" tone="text-tertiary" title="Core Skills Heatmap & Market Gap Analysis"
-            sub="Applicant proficiency on rubric skills vs. the market benchmark feed (FR-08)."
+            sub="How strong applicants are in each required skill, compared with the job market."
             right={<div className="flex items-center gap-space-sm flex-wrap font-mono text-label-sm">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-secondary" />Surplus</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-tertiary" />Par / gap</span>

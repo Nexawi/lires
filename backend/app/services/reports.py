@@ -72,6 +72,11 @@ def upsert_report(app: Application, user_id: int | None = None) -> EvaluationRep
 # --------------------------------------------------------------------------------------
 # PDF rendering (reportlab)
 # --------------------------------------------------------------------------------------
+def _method(engine) -> str:
+    """Plain-language scoring method for printed reports; the model and server names stay internal."""
+    return "AI model" if str(engine or "").lower().startswith("ollama") else "Rule-based backup"
+
+
 def _e(v) -> str:
     """Escape for reportlab Paragraph markup — resume/LLM text must never be interpreted as tags (finding I1)."""
     return escape("" if v is None else str(v))
@@ -204,10 +209,9 @@ def render_report_pdf(rep: EvaluationReport) -> bytes:
     a = r.get("audit", {})
     el.append(Spacer(1, 10))
     el.append(Paragraph(
-        f"Source document: {t(a.get('document'))} · Uploaded by {t(a.get('uploaded_by'))} · Engine: {t(a.get('engine'))} · "
-        f"Content hash: {t((rep.content_hash or '')[:16])}… · "
-        f"{'FINALIZED (immutable)' if rep.application.finalized else 'Draft'}"
-        f"{'' if rep.verify_hash() else ' · WARNING: content hash mismatch'}", small))
+        f"CV file: {t(a.get('document'))} · Uploaded by {t(a.get('uploaded_by'))} · Scored by: {_method(a.get('engine'))} · "
+        f"{'Finalized' if rep.application.finalized else 'Draft'}"
+        f"{'' if rep.verify_hash() else ' · WARNING: this report was changed after it was generated'}", small))
     el.append(Paragraph(t(r.get("disclaimer", "")), small))
     doc.build(el)
     return buf.getvalue()

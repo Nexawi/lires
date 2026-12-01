@@ -69,7 +69,7 @@ export default function JobsPage() {
 
   return (
     <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">FR-03 · Job Description Management</span>}
+      <PageHeader eyebrow={<span className="uppercase tracking-wider">Hiring</span>}
         title="Job Postings & Requisitions"
         chips={<>
           <span className="pill bg-secondary-container/20 text-secondary">{totals.open} open</span>

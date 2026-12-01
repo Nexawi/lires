@@ -101,7 +101,7 @@ export default function ProfilePage() {
           <SectionTitle icon="description" tone="text-secondary" title="Your CV" />
           <div className="card-tight flex flex-col gap-1">
             <span className="text-body-md font-semibold break-all">{p.cv.filename || "No CV uploaded"}</span>
-            <span className="font-mono text-label-sm text-on-surface-variant">Version {p.cv.version} · uploaded {date(p.cv.uploaded_at)}</span>
+            <span className="font-mono text-label-sm text-on-surface-variant">Uploaded {date(p.cv.uploaded_at)}</span>
           </div>
           <div className="flex gap-space-sm flex-wrap">
             <button className="btn-primary" onClick={() => fileRef.current?.click()} disabled={uploading}>
