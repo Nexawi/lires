@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { download } from "../../api/client";
+import { api, download } from "../../api/client";
 import { mockGet, renderAt } from "../../test/render";
 import InterviewsPage from "../InterviewsPage";
 import NotificationsPage from "../NotificationsPage";
@@ -60,7 +60,7 @@ describe("recruiter secondary pages", () => {
     await screen.findByText("Fine.");
     expect((await screen.findAllByText(/Too few applicants for a range/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Shaded: middle half/)).toBeNull();
-    expect(screen.getByText(/1st percentile/)).toBeInTheDocument();
+    expect(screen.getByText(/1st of 3 for this job/)).toBeInTheDocument();
   });
 
   it("upload lists each file with its own progress", async () => {
@@ -89,5 +89,33 @@ describe("recruiter secondary pages", () => {
     expect(screen.getByRole("heading", { name: /2 Nov/ })).toBeInTheDocument();
     expect(screen.getByText("New applicant").closest("li")?.querySelector("[data-unread]")).not.toBeNull();
     expect(screen.getByText("Interview confirmed").closest("li")?.querySelector("[data-unread]")).toBeNull();
+  });
+});
+
+describe("mark as read (Dec 2026)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const items = () => [{ notification_id: 1, type: "x", title: "New applicant", read: false, created_at: new Date().toISOString() },
+    { notification_id: 2, type: "x", title: "Interview confirmed", read: false, created_at: new Date().toISOString() }];
+
+  it("marks everything read at once and keeps it read", async () => {
+    mockGet({ "/notifications": () => ({ items: items(), unread: 2 }) });
+    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { unread: 0 } });
+    renderAt("/notifications", [{ path: "/notifications", element: <NotificationsPage /> }]);
+    await screen.findByText("New applicant");
+    expect(document.querySelectorAll("[data-unread]")).toHaveLength(2);
+    vi.mocked(api.get).mockImplementation(async () => ({ data: { items: items().map((n) => ({ ...n, read: true })), unread: 0 } }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-unread]")).toHaveLength(0));
+    expect(post).toHaveBeenCalledWith("/notifications/read", { all: true });
+  });
+
+  it("says so when the server refuses, and leaves them unread", async () => {
+    mockGet({ "/notifications": () => ({ items: items(), unread: 2 }) });
+    vi.spyOn(api, "post").mockRejectedValue(Object.assign(new Error("x"), { response: { status: 500, data: { error: "Database unavailable" } } }));
+    renderAt("/notifications", [{ path: "/notifications", element: <NotificationsPage /> }]);
+    await screen.findByText("New applicant");
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(await screen.findByText(/Couldn't mark as read/)).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelectorAll("[data-unread]")).toHaveLength(2));
   });
 });

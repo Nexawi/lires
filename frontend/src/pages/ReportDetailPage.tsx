@@ -5,10 +5,12 @@ import { keys } from "../api/keys";
 import { queryClient, useApi } from "../api/query";
 import type { Application, ReportDoc } from "../api/types";
 import { InterviewDialog } from "../components/InterviewDialog";
+import { LevelBreakdown } from "../charts/LevelBreakdown";
+import { LevelRows, levelsOf } from "../charts/Levels";
 import { useAuth } from "../lib/auth";
 import { bhd, dateTime, engineLabel, fmt } from "../lib/format";
 import { ordinal } from "../lib/stats";
-import { Button, Dialog, Field, Flag, FormAlert, Icon, PageHeader, PageSkeleton, ErrorState, Section, StatusBadge, Textarea, useToast } from "../ui";
+import { Button, Dialog, Field, Flag, FormAlert, Icon, PageHeader, PageSkeleton, ErrorState, Section, SkeletonText, StatusBadge, Textarea, useToast } from "../ui";
 import { PoolScore, poolOf, StageActions, useActiveInterview } from "./staff/shared";
 
 /** One evaluation as a report sheet: the result against the pool, the evidence, and the decision. */
@@ -31,6 +33,8 @@ export default function ReportDetailPage() {
   const r = d.report, h = r.header, s = r.scores, b = r.benchmark;
   const aid = d.application_id;
   const pool = aq.data?.application.pool;
+  // reports made since the detailed comparison keep their own figures (frozen with the report); older ones use today's
+  const stored = b?.organizational?.advanced !== undefined;
   const app = aq.data?.application ?? (d.application as Application);
   const refresh = () => Promise.all([q.refetch(), queryClient.invalidateQueries({ queryKey: keys.application(aid) })]);
 
@@ -100,9 +104,10 @@ export default function ReportDetailPage() {
               <dt className="text-ink-2">Market salary range</dt><dd className="num">{fmt(b.market.salary_p25, 0)}–{fmt(b.market.salary_p75, 0)} BHD</dd>
             </dl>
           </Section>
-          <Section title="Standing">
-            <p className="text-base text-ink-2"><span className="num text-ink">{s.rank ? `${s.rank} of ${s.batch_size}` : "—"}</span> for this job{s.percentile != null && <>, {ordinal(Math.round(s.percentile))} percentile</>}.
-              Market median score <span className="num text-ink">{fmt(b.market.median_suitability)}</span>.</p>
+          <Section title="Compared with" aside={s.rank ? `${ordinal(s.rank)} of ${s.batch_size} for this job` : undefined}>
+            <div className="rounded-panel border border-line bg-surface px-5 py-4">
+              <LevelRows score={s.suitability} levels={levelsOf(b)} salaryDeltaPct={b.market?.salary_delta_pct} />
+            </div>
           </Section>
           <Section title="Decision" className="print:hidden">
             <div className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
@@ -129,6 +134,12 @@ export default function ReportDetailPage() {
           </Section>
         </div>
       </div>
+      <Section title="Comparison in detail" className="mt-10" aside={stored ? "Figures as stored with this report" : "Current figures for this job, your company and the market"}>
+        {stored ? <LevelBreakdown benchmark={b} score={s.suitability} jobScores={b.local?.scores ?? []} />
+          : aq.data?.application.benchmark ? <LevelBreakdown benchmark={aq.data.application.benchmark} score={aq.data.application.suitability_score} jobScores={pool?.score ?? []} />
+          : aq.isPending ? <SkeletonText lines={8} />
+          : <p className="text-base text-ink-2">This report was made before the detailed comparison existed, and current figures couldn't be loaded. The candidate's Comparison tab has them.</p>}
+      </Section>
       <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={aid} existing={iv} candidateName={h.candidate_name}
         onDone={() => { queryClient.invalidateQueries({ queryKey: ["interviews"] }); refresh(); }} />
       <Dialog open={finalize} onClose={() => setFinalize(false)} title="Finalize this evaluation?"

@@ -98,3 +98,21 @@ describe("recruiter core pages", () => {
     await waitFor(() => expect(inv).toHaveBeenCalledWith({ queryKey: ["applicants", "1"] }));
   });
 });
+
+describe("candidate page levels (Dec 2026)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the person against this job's applicants, the company and the market", async () => {
+    const { default: CandidatePage } = await import("../CandidatePage");
+    const bench = { local: { batch_avg: 70.1, batch_size: 6, percentile: 83 }, organizational: { org_avg: 64.3, population: 30, percentile: 92, historical_avg: null, historical_count: 0, other_applications: [] },
+      market: { median_suitability: 72, salary_delta_pct: -8, source: "GCC reference" } };
+    mockGet({ "/candidates/109": { candidate: { ...cand(9), skills: [], applications: [{ application_id: 9, job_title: "Data Analyst", status: "evaluated", submitted_at: "2026-11-29T10:00:00Z", suitability_score: 87 }] } },
+      "/applications/9": { application: { ...DETAIL, benchmark: bench } }, "/interviews": { items: [] } });
+    renderAt("/candidates/109?app=9", [{ path: "/candidates/:id", element: <CandidatePage /> }]);
+    const box = await screen.findByRole("region", { name: "Compared with" });
+    expect(box).toHaveTextContent(/Applicants for this job.*70\.1.*\+16\.9/);
+    expect(box).toHaveTextContent(/Your company, all jobs.*92nd percentile.*64\.3.*\+22\.7/);
+    expect(box).toHaveTextContent(/Market for this role.*72.*\+15/);
+    expect(box).toHaveTextContent(/Salary against the market median.*−8%/);
+  });
+});

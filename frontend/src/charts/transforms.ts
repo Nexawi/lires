@@ -41,3 +41,19 @@ export function carScatter(rows: { id: number; score: number | null; expected_sa
   }
   return { points, skipped };
 }
+
+/** The pipeline flows (stage → stage, count) as a Sankey graph: each stage named once, links by node index.
+ * A node's value is what flows through it (into it, or out of it for the first stage). */
+export function toSankey(flow: { source: string; target: string; value: number }[]) {
+  const nodes: { name: string; value: number }[] = [];
+  const at = (name: string) => {
+    let i = nodes.findIndex((n) => n.name === name);
+    if (i < 0) { nodes.push({ name, value: 0 }); i = nodes.length - 1; }
+    return i;
+  };
+  const links = flow.filter((f) => f.value > 0).map((f) => ({ source: at(f.source), target: at(f.target), value: f.value }));
+  const into = new Map<number, number>(), out = new Map<number, number>();
+  for (const l of links) { into.set(l.target, (into.get(l.target) ?? 0) + l.value); out.set(l.source, (out.get(l.source) ?? 0) + l.value); }
+  nodes.forEach((n, i) => { n.value = into.get(i) ?? out.get(i) ?? 0; });
+  return { nodes, links };
+}

@@ -8,6 +8,7 @@ const load = {
   AnalyticsPage: () => import("./pages/AnalyticsPage"),
   ApplyPage: () => import("./pages/ApplyPage"),
   BenchmarkPage: () => import("./pages/BenchmarkPage"),
+  InsightsPage: () => import("./pages/InsightsPage"),
   CandidatePage: () => import("./pages/CandidatePage"),
   CompanyProfilePage: () => import("./pages/CompanyProfilePage"),
   InterviewsPage: () => import("./pages/InterviewsPage"),
@@ -39,6 +40,7 @@ export const pages = {
   AnalyticsPage: lazy(load.AnalyticsPage),
   ApplyPage: lazy(load.ApplyPage),
   BenchmarkPage: lazy(load.BenchmarkPage),
+  InsightsPage: lazy(load.InsightsPage),
   CandidatePage: lazy(load.CandidatePage),
   CompanyProfilePage: lazy(load.CompanyProfilePage),
   InterviewsPage: lazy(load.InterviewsPage),
@@ -84,6 +86,7 @@ export const routePrefetch: Record<string, () => void> = {
   "/leaderboard": warm(load.LeaderboardPage, [keys.jobs(), "/jobs"]),
   "/interviews": warm(load.InterviewsPage, [keys.interviews("upcoming"), "/interviews?when=upcoming"]),
   "/benchmark": warm(load.BenchmarkPage, [keys.jobs(), "/jobs"]),
+  "/insights": warm(load.InsightsPage),  // its data depends on the job in focus and the scope, read by the page
   "/reports": warm(load.ReportsPage),  // its list depends on the job in focus, read by the page
   "/upload": warm(load.UploadPage, [keys.jobs(), "/jobs"]),
   "/company": warm(load.CompanyProfilePage, [keys.company(), "/company"]),

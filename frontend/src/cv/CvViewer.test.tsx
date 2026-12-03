@@ -22,7 +22,7 @@ describe("CvViewer", () => {
 
   it("renders a PDF page by page", async () => {
     const get = vi.spyOn(client.api, "get").mockResolvedValue({ data: blob("application/pdf") });
-    loadPdf.mockResolvedValue({ numPages: 2, renderPage: vi.fn().mockResolvedValue(undefined) });
+    loadPdf.mockResolvedValue({ numPages: 2, renderPage: vi.fn(async () => undefined) });  // an own implementation survives restoreAllMocks
     render(<CvViewer source={{ kind: "candidate", id: 7 }} filename="cv.pdf" />);
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/candidates/7/resume?inline=1", { responseType: "blob" });

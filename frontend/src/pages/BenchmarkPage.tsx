@@ -9,15 +9,16 @@ import { CriteriaMultiples } from "../charts/CriteriaMultiples";
 import { PoolStrip } from "../charts/PoolStrip";
 import { carScatter, criteriaMatrix, toStrip } from "../charts/transforms";
 import { ValueScatter } from "../charts/ValueScatter";
+import { HeadToHead } from "../charts/HeadToHead";
+import { headToHead, skillsMatrix } from "../charts/levelDetail";
+import { LevelsChart, levelsOf, signed } from "../charts/Levels";
+import { LevelsDetail } from "../charts/LevelsDetail";
+import { SkillsMatrix } from "../charts/SkillsMatrix";
 import { useBatch } from "../lib/batch";
 import { fmt } from "../lib/format";
-import { percentile, poolStats } from "../lib/stats";
-import { Button, EmptyState, ErrorState, IconButton, PageHeader, PageSkeleton, Select, SeriesMark } from "../ui";
+import { ordinal, percentile, poolStats } from "../lib/stats";
+import { Button, EmptyState, ErrorState, IconButton, PageHeader, PageSkeleton, Select, SeriesMark, SkeletonTable } from "../ui";
 
-type Analytics = {
-  funnel: { stage: string; hint: string; count: number; pct: number }[];
-  skills_heatmap: { skill: string; weight: number; batch_avg: number; market_avg: number; delta: number; prevalence: number }[];
-};
 type MarketRow = { job_title: string; skill_name: string | null; p25_salary: number | null; p75_salary: number | null; avg_salary: number | null };
 
 export default function BenchmarkPage() {
@@ -29,7 +30,6 @@ export default function BenchmarkPage() {
 
   const list = useApi<{ items: Application[] }>(keys.applicants(jobId, "per_page=200&sort=rank"), `/applications?job_id=${jobId}&per_page=200&sort=rank`, { enabled: !!job });
   const cmp = useApi<CompareResponse>(keys.compare(ids), `/compare?ids=${ids.join(",")}`, { enabled: ids.length >= 2 });
-  const an = useApi<Analytics>(keys.analytics(`job_id=${jobId}`), `/analytics?job_id=${jobId}`, { enabled: !!job });
   const mk = useApi<{ items: MarketRow[] }>([...keys.benchmarks(), job?.title ?? ""], `/benchmarks?job_title=${encodeURIComponent(job?.title ?? "")}`, { enabled: !!job });
 
   // compared candidates from another job: show that job's pool
@@ -44,6 +44,9 @@ export default function BenchmarkPage() {
   }, [list.data, cmp.data]);
   const strip = useMemo(() => toStrip(scored.map((a) => ({ id: a.application_id, score: a.suitability_score })), ids), [scored, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const matrix = useMemo(() => (cmp.data ? criteriaMatrix(cmp.data) : []), [cmp.data]);
+  const shown = useMemo(() => cmp.data?.items.slice(0, 4) ?? [], [cmp.data]);
+  const h2h = useMemo(() => headToHead(shown), [shown]);
+  const skillRows = useMemo(() => skillsMatrix(shown), [shown]);
   const scatter = useMemo(() => carScatter(scored.map((a) => ({ id: a.application_id, score: a.suitability_score, expected_salary: a.salary_used, car: a.cost_to_ability_ratio }))), [scored]);
   const carStats = poolStats(scored.map((a) => a.cost_to_ability_ratio));
   const marketRow = mk.data?.items.find((r) => !r.skill_name && r.p25_salary && r.p75_salary);
@@ -100,6 +103,43 @@ export default function BenchmarkPage() {
               : <EmptyState icon="query_stats" title="No scored applicants yet" />}
           </ChartFrame>
 
+          <section aria-label="Head to head" className="flex flex-col gap-3">
+            <div><h2 className="text-md font-semibold">Head to head</h2>
+              <p className="mt-0.5 max-w-[80ch] text-sm text-ink-2">The key facts side by side. Criteria led counts only the criteria every compared candidate was scored on.</p></div>
+            <div className="rounded-panel border border-line bg-surface p-5">
+              {ids.length >= 2 && cmp.isPending ? <SkeletonTable rows={6} />
+                : cmp.isError ? <ErrorState message="This comparison couldn't be loaded." onRetry={() => cmp.refetch()} />
+                : shown.length >= 2 ? <HeadToHead rows={h2h} names={shown.map((a) => names[a.application_id])} />
+                : <p className="text-base text-ink-2">Choose two to four candidates to compare.</p>}
+            </div>
+          </section>
+
+          <ChartFrame title="Against the company and the market" loading={ids.length >= 2 && cmp.isPending}
+            summary="Each compared candidate's score with the average of this job's applicants (J), the average across your company's jobs (C) and the market median for the role (M)."
+            table={cmp.data ? <DataTable caption="Against the company and the market"
+              head={["Candidate", "Score", "vs this job's applicants", "vs your company", "vs the market", "Company percentile", "Salary vs market"]}
+              rows={cmp.data.items.slice(0, 4).map((a) => {
+                const b = a.benchmark; const sc = a.suitability_score;
+                const d = (v: number | null | undefined) => (sc == null || v == null ? "—" : signed(sc - v));
+                return [names[a.application_id], fmt(sc), d(b?.local?.batch_avg), d(b?.organizational?.org_avg), d(b?.market?.median_suitability),
+                  b?.organizational?.percentile != null ? ordinal(Math.round(b.organizational.percentile)) : "—",
+                  b?.market?.salary_delta_pct != null ? `${signed(b.market.salary_delta_pct, 0)}%` : "—"];
+              })} /> : <p className="text-base text-ink-2">Choose two to four candidates to compare.</p>}>
+            {cmp.data ? <LevelsChart rows={cmp.data.items.slice(0, 4).map((a, i) => ({ id: a.application_id, name: names[a.application_id],
+              seriesIndex: (i + 1) as 1 | 2 | 3 | 4, score: a.suitability_score, levels: levelsOf(a.benchmark) }))} />
+              : <p className="text-base text-ink-2">Choose two to four candidates above to see them against the company and the market.</p>}
+          </ChartFrame>
+
+          <ChartFrame title="Levels in detail" loading={ids.length >= 2 && cmp.isPending}
+            summary="How far each candidate is above or below this job's applicants, your company and the market, then every figure behind it."
+            table={shown.length >= 2 ? <DataTable caption="Difference from each level" head={["Candidate", "vs this job's average", "vs company average", "vs market median"]}
+              rows={shown.map((a) => { const sc = a.suitability_score; const dd = (v: number | null | undefined) => (sc == null || v == null ? "—" : signed(sc - v));
+                return [names[a.application_id], dd(a.benchmark?.local?.batch_avg), dd(a.benchmark?.organizational?.org_avg), dd(a.benchmark?.market?.median_suitability)]; })} />
+              : <p className="text-base text-ink-2">Choose two to four candidates to compare.</p>}>
+            {shown.length >= 2 ? <LevelsDetail items={shown} names={shown.map((a) => names[a.application_id])} />
+              : <p className="text-base text-ink-2">Choose two to four candidates above to see every level in detail.</p>}
+          </ChartFrame>
+
           <ChartFrame title="Criteria side by side" loading={ids.length >= 2 && cmp.isPending}
             summary={cmp.data && !cmp.data.insights.same_job ? "These candidates applied for different jobs, so each criterion's range isn't shown."
               : "Heaviest criteria first. Shaded: the middle half of the pool for that criterion."}
@@ -109,6 +149,15 @@ export default function BenchmarkPage() {
             {cmp.isError ? <ErrorState message="This comparison couldn't be loaded." onRetry={() => cmp.refetch()} />
               : matrix.length ? <CriteriaMultiples rows={matrix} names={names} />
               : <p className="text-base text-ink-2">Choose two to four candidates above to compare them criterion by criterion. You can also select them on <Link to="/leaderboard" className="text-accent hover:underline">Applicants</Link>.</p>}
+          </ChartFrame>
+
+          <ChartFrame title="Skills side by side" loading={ids.length >= 2 && cmp.isPending}
+            summary="Each compared candidate's skills, stronger colour for higher proficiency, with the market average for the role. Skills more of them share come first."
+            table={skillRows.length ? <DataTable caption="Skills" head={["Skill", ...shown.map((a) => names[a.application_id]), "Market"]}
+              rows={skillRows.map((r) => [r.name, ...r.values.map((v) => (v == null ? "—" : fmt(v, 0))), r.market == null ? "—" : fmt(r.market, 0)])} />
+              : <p className="text-base text-ink-2">Choose two to four candidates to compare.</p>}>
+            {skillRows.length && shown.length >= 2 ? <SkillsMatrix rows={skillRows} names={shown.map((a) => names[a.application_id])} />
+              : <p className="text-base text-ink-2">Choose two to four candidates above to compare their skills.</p>}
           </ChartFrame>
 
           <ChartFrame title="Value for money" loading={list.isPending}
@@ -123,39 +172,6 @@ export default function BenchmarkPage() {
               : <EmptyState icon="scatter_plot" title="No applicants with a salary yet" />}
           </ChartFrame>
 
-          <div className="grid gap-10 xl:grid-cols-2">
-            <ChartFrame title="Pipeline" loading={an.isPending} summary="How far applicants for this job have moved."
-              table={<DataTable caption="Pipeline" head={["Stage", "Applicants", "Share"]} rows={(an.data?.funnel ?? []).map((f) => [f.stage, f.count, `${fmt(f.pct)}%`])} />}>
-              <ul className="flex flex-col gap-3" aria-label="Pipeline stages">
-                {(an.data?.funnel ?? []).map((f) => (
-                  <li key={f.stage} className="grid grid-cols-[minmax(0,160px)_minmax(0,1fr)_44px] items-center gap-4">
-                    <span className="truncate text-base" title={f.hint}>{f.stage}</span>
-                    <span className="h-2.5 rounded-full bg-track"><span className="block h-full rounded-full bg-accent" style={{ width: `${f.pct}%` }} /></span>
-                    <span className="num text-right">{f.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </ChartFrame>
-            <ChartFrame title="Skills against the market" loading={an.isPending} summary="Average strength per required skill. Tick: market average."
-              table={<DataTable caption="Skills against the market" head={["Skill", "Applicants", "Market", "Difference"]}
-                rows={(an.data?.skills_heatmap ?? []).map((s) => [s.skill, fmt(s.batch_avg), fmt(s.market_avg), `${s.delta > 0 ? "+" : ""}${fmt(s.delta)}`])} />}>
-              {an.data?.skills_heatmap.length ? (
-                <ul className="flex flex-col gap-3">
-                  {an.data.skills_heatmap.map((s) => (
-                    <li key={s.skill} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_64px] items-center gap-4">
-                      <span className="truncate text-base" title={s.skill}>{s.skill}</span>
-                      <span role="img" aria-label={`${s.skill}: applicants ${fmt(s.batch_avg)}, market ${fmt(s.market_avg)}`} className="relative block h-[14px]">
-                        <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-track" />
-                        <span className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-ink-3/70" style={{ width: `${Math.min(100, s.batch_avg)}%` }} />
-                        <span className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-median" style={{ left: `${Math.min(100, s.market_avg)}%` }} />
-                      </span>
-                      <span className="num text-right text-sm text-ink-2">{s.delta > 0 ? "+" : ""}{fmt(s.delta)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-base text-ink-2">This job has no rubric skills to compare yet.</p>}
-            </ChartFrame>
-          </div>
         </div>
       )}
     </>

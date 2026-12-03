@@ -36,14 +36,21 @@ def range_counts(scores: list[float], stats: dict | None) -> tuple[int, int]:
     return (sum(1 for s in scores if stats["p25"] <= s <= stats["p75"]), sum(1 for s in scores if s > stats["p75"]))
 
 
+def criteria_rows(raw) -> list[dict]:
+    """Well-formed criterion rows only: one bad evaluation must not break every comparison in the company."""
+    if not isinstance(raw, list):
+        return []
+    return [c for c in raw if isinstance(c, dict) and isinstance(c.get("name"), str)
+            and isinstance(c.get("score"), (int, float)) and not isinstance(c.get("score"), bool)]
+
+
 def job_pool(job) -> dict:
     """Everything the charts need about a job's pool, from applications already loaded with the job."""
     peers = [a for a in job.applications if a.suitability_score is not None and a.status != "withdrawn"]
     criteria: dict[str, list[float]] = {}
     for a in peers:
-        for cr in (a.evaluation_json or {}).get("criteria", []):
-            if isinstance(cr.get("score"), (int, float)) and cr.get("name"):
-                criteria.setdefault(cr["name"], []).append(cr["score"])
+        for cr in criteria_rows((a.evaluation_json or {}).get("criteria")):
+            criteria.setdefault(cr["name"], []).append(cr["score"])
     return {"job_id": job.job_id, "score": [a.suitability_score for a in peers], "criteria": criteria,
             "car": [a.cost_to_ability_ratio for a in peers if a.cost_to_ability_ratio],
             "points": [{"id": a.application_id, "score": a.suitability_score, "salary": a.salary_used,

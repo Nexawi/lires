@@ -2,6 +2,8 @@
 
 The "normal range" of a job's applicant pool is the middle half of its scores (quartiles, linear interpolation),
 the same rule the frontend's poolStats uses, so a figure counted on the server matches the bar drawn in the browser."""
+import json
+
 import pytest
 
 from app.extensions import db
@@ -123,6 +125,8 @@ def test_candidate_view_carries_the_pass_mark(c):
         for it in items:
             assert it["job"]["threshold"] == db.session.get(JobPosting, it["job"]["job_id"]).threshold
         assert not any(k in it for k in ("pool", "rank", "percentile", "cost_to_ability_ratio"))
+    raw = json.dumps(items)
+    assert not any(k in raw for k in ('"organizational"', '"advanced"', '"company_avg"', '"percentile"'))
 
 
 def test_another_companys_job_pool_is_not_served(c):

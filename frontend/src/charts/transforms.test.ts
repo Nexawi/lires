@@ -33,3 +33,23 @@ describe("chart transforms", () => {
     expect(r.points.find((p) => p.id === 3)).toEqual({ id: 3, x: 70, y: 900, car: 12.86 });
   });
 });
+
+import { toSankey } from "./transforms";
+describe("toSankey", () => {
+  it("names each stage once and points links at them by index", () => {
+    const s = toSankey([
+      { source: "Applied", target: "Scored", value: 8 }, { source: "Applied", target: "Couldn't be read", value: 1 },
+      { source: "Scored", target: "At or above the pass mark", value: 3 }, { source: "Scored", target: "Below the pass mark", value: 5 },
+      { source: "At or above the pass mark", target: "Interview", value: 2 }, { source: "At or above the pass mark", target: "Waiting for review", value: 1 },
+      { source: "Below the pass mark", target: "Waiting for review", value: 5 },
+    ]);
+    expect(s.nodes.map((n) => n.name)).toEqual(["Applied", "Scored", "Couldn't be read", "At or above the pass mark", "Below the pass mark", "Interview", "Waiting for review"]);
+    expect(s.links[0]).toEqual({ source: 0, target: 1, value: 8 });
+    expect(s.links[s.links.length - 1]).toEqual({ source: 4, target: 6, value: 5 });
+    expect(s.nodes.find((n) => n.name === "Waiting for review")?.value).toBe(6);
+    expect(s.nodes[0].value).toBe(9);
+  });
+  it("is empty without flows", () => {
+    expect(toSankey([])).toEqual({ nodes: [], links: [] });
+  });
+});

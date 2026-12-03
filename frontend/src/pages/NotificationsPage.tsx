@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
 import { keys } from "../api/keys";
-import { queryClient, useApi } from "../api/query";
+import { useApi } from "../api/query";
+import { useMarkRead } from "../shell/Notifications";
 import type { AppNotification } from "../api/types";
 import { Button, EmptyState, ErrorState, PageHeader, Segmented, SkeletonText } from "../ui";
 
@@ -21,10 +21,10 @@ export default function NotificationsPage() {
   const nav = useNavigate();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const q = useApi<{ items: AppNotification[] }>(keys.notifications(200, filter), `/notifications?limit=200${filter === "unread" ? "&unread=1" : ""}`);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  const markRead = useMarkRead();
 
-  async function open(n: AppNotification) {
-    if (!n.read) { await api.post("/notifications/read", { ids: [n.notification_id] }); refresh(); }
+  function open(n: AppNotification) {
+    if (!n.read) markRead([n.notification_id]);
     if (n.link) nav(n.link);
   }
   const groups: { key: string; label: string; items: AppNotification[] }[] = [];
@@ -39,7 +39,7 @@ export default function NotificationsPage() {
       <PageHeader title="Notifications"
         actions={<>
           <Segmented label="Show" value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }]} />
-          <Button variant="ghost" icon="done_all" onClick={() => api.post("/notifications/read", { all: true }).then(refresh)}>Mark all read</Button>
+          <Button variant="ghost" icon="done_all" onClick={() => markRead("all")} disabled={!q.data?.items.some((n) => !n.read)}>Mark all read</Button>
         </>} />
       {q.isError ? <ErrorState message="Notifications couldn't be loaded." onRetry={() => q.refetch()} />
         : q.isPending ? <div aria-busy="true" className="flex flex-col gap-6 rounded-panel border border-line bg-surface p-5"><span role="status" className="sr-only">Loading</span>

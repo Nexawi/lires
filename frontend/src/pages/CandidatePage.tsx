@@ -6,6 +6,8 @@ import { queryClient, useApi } from "../api/query";
 import type { Application, Candidate, Skill } from "../api/types";
 import { InterviewDialog } from "../components/InterviewDialog";
 import { CvViewer } from "../cv/CvViewer";
+import { LevelBreakdown } from "../charts/LevelBreakdown";
+import { LevelRows, levelsOf } from "../charts/Levels";
 import { useAuth } from "../lib/auth";
 import { bhd, date, dateTime, EDU, EDU_LABEL, fmt } from "../lib/format";
 import { rangeFlag } from "../lib/stats";
@@ -13,7 +15,7 @@ import { Button, Dialog, EmptyState, ErrorState, Field, Flag, FormAlert, Icon, I
   Select, SkeletonText, StatusBadge, Tabs, useToast } from "../ui";
 import { downloadReport, PoolScore, poolOf, StageActions, useActiveInterview } from "./staff/shared";
 
-type Tab = "evaluation" | "cv" | "activity";
+type Tab = "evaluation" | "comparison" | "cv" | "activity";
 
 export default function CandidatePage() {
   const { id } = useParams();
@@ -35,6 +37,7 @@ export default function CandidatePage() {
   if (!c) return <PageSkeleton variant="detail" />;
 
   const pick = (v: string) => { sp.set("app", v); setSp(sp, { replace: true }); };
+  const show = (t: Tab) => { setTab(t); sp.set("tab", t); setSp(sp, { replace: true }); };
   async function report() {
     if (!a) return;
     setBusy(true);
@@ -58,11 +61,15 @@ export default function CandidatePage() {
         </>} />
 
       {a && <div className="mb-6"><StageActions a={a} /></div>}
-      <Tabs label="Candidate" value={tab} onChange={(t) => { setTab(t); sp.set("tab", t); setSp(sp, { replace: true }); }}
-        tabs={[{ id: "evaluation", label: "Evaluation" }, { id: "cv", label: "CV and profile" }, { id: "activity", label: "Activity" }]} />
+      <Tabs label="Candidate" value={tab} onChange={show}
+        tabs={[{ id: "evaluation", label: "Evaluation" }, { id: "comparison", label: "Comparison" }, { id: "cv", label: "CV and profile" }, { id: "activity", label: "Activity" }]} />
       <div className="pt-6" role="tabpanel">
         {tab === "evaluation" && (!aid ? <EmptyState icon="assignment" title="No application at your company" />
-          : !a ? <SkeletonText lines={10} /> : <Evaluation a={a} />)}
+          : !a ? <SkeletonText lines={10} /> : <Evaluation a={a} onCompare={() => show("comparison")} />)}
+        {tab === "comparison" && (!aid ? <EmptyState icon="assignment" title="No application at your company" />
+          : !a ? <SkeletonText lines={10} />
+          : !a.benchmark ? <EmptyState icon="query_stats" title="Not scored yet" hint="The comparison appears once the AI has scored this CV." />
+          : <LevelBreakdown benchmark={a.benchmark} score={a.suitability_score} jobScores={a.pool?.score ?? []} />)}
         {tab === "cv" && <CvTab c={c} />}
         {tab === "activity" && <Activity a={a} apps={apps} current={aid} onPick={pick} />}
       </div>
@@ -72,7 +79,7 @@ export default function CandidatePage() {
   );
 }
 
-function Evaluation({ a }: { a: Application }) {
+function Evaluation({ a, onCompare }: { a: Application; onCompare: () => void }) {
   const ev = a.evaluation;
   if (a.status === "failed") return <FormAlert message={a.error || "This CV couldn't be read."} />;
   if (a.suitability_score === null || !ev) return <p className="text-base text-ink-2">The AI is still reading this CV{a.stage_note ? `: ${a.stage_note}` : "."}</p>;
@@ -104,6 +111,12 @@ function Evaluation({ a }: { a: Application }) {
       </div>
       <div className="flex flex-col gap-8">
         {ev.summary && <Section title="Summary"><p className="max-w-[65ch] text-base">{ev.summary}</p></Section>}
+        {a.benchmark && <Section title="Compared with" aside="Difference from this candidate's score">
+          <div className="rounded-panel border border-line bg-surface px-5 py-4">
+            <LevelRows score={a.suitability_score} levels={levelsOf(a.benchmark)} salaryDeltaPct={a.benchmark.market?.salary_delta_pct} />
+            <Button size="sm" variant="ghost" icon="query_stats" className="mt-3" onClick={onCompare}>Full comparison</Button>
+          </div>
+        </Section>}
         <Section title="Cost to ability" aside="Lower is better value">
           <div className="rounded-panel border border-line bg-surface px-5 py-4">
             <p className="flex items-center gap-2"><span className="num text-xl font-semibold">{fmt(a.cost_to_ability_ratio, 2)}</span>

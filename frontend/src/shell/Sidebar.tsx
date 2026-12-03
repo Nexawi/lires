@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { keys } from "../api/keys";
+import { useIsFetching } from "@tanstack/react-query";
 import { useApi } from "../api/query";
+import { refreshAll } from "./AppShell";
 import { ROLE_LABEL, useAuth } from "../lib/auth";
 import { cls, initials } from "../lib/format";
 import { routePrefetch } from "../routes";
@@ -25,6 +27,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const nav = useNavigate();
   const { choice, setChoice } = useTheme();
   const unread = useUnread();
+  const fetching = useIsFetching() > 0;
   const [notifOpen, setNotifOpen] = useState(false);
   const [q, setQ] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -125,7 +128,11 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               </button>
             ))}
           </div>
-          {!collapsed && <span className="flex-1 text-xs text-sidebar-muted">{THEMES.find((t) => t.v === choice)?.label} theme</span>}
+          {!collapsed && <span className="flex-1" />}
+          <button type="button" onClick={() => refreshAll()} aria-label="Refresh" title="Refresh (F5)" aria-busy={fetching || undefined}
+            className="flex h-8 w-8 items-center justify-center rounded-control text-sidebar-muted hover:bg-white/[0.07] hover:text-white">
+            <Icon n="refresh" className={cls("text-[20px]", fetching && "motion-safe:animate-spin")} />
+          </button>
           <button type="button" onClick={onToggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className="flex h-8 w-8 items-center justify-center rounded-control text-sidebar-muted hover:bg-white/[0.07] hover:text-white">
             <Icon n={collapsed ? "left_panel_open" : "left_panel_close"} className="text-[20px]" />

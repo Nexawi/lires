@@ -17,8 +17,9 @@ const staff = (manager: boolean): NavGroup[] => [
     { label: "Applicants", to: "/leaderboard", icon: "group" },
     { label: "Interviews", to: "/interviews", icon: "event" },
   ] },
-  { title: "Insights", items: [
-    { label: "Benchmarks", to: "/benchmark", icon: "query_stats" },
+  { title: "Analysis", items: [
+    { label: "Insights", to: "/insights", icon: "insights" },
+    { label: "Benchmarks", to: "/benchmark", icon: "compare_arrows" },
     { label: "Reports", to: "/reports", icon: "description" },
   ] },
   { title: "Tools", items: [{ label: "Add CVs", to: "/upload", icon: "upload_file" }] },

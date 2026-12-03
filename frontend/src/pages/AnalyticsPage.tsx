@@ -77,7 +77,7 @@ export default function AnalyticsPage() {
           empty={<EmptyState icon="task_alt" title="Nothing is waiting for a review" />} />
       </Section>
       <p className="mt-6 flex items-center gap-1.5 text-sm text-ink-3"><Icon n="insights" className="text-[16px]" />
-        <span>Score spread, pipeline and skills against the market are in <Link to="/benchmark" className="text-accent hover:underline">Benchmarks</Link>.</span></p>
+        <span>Key figures, the pipeline, jobs side by side and skills against the market are in <Link to="/insights" className="text-accent hover:underline">Insights</Link>.</span></p>
       <ApplicantPanel id={open?.id ?? null} name={open?.name ?? ""} onClose={() => setOpen(null)} />
     </>
   );

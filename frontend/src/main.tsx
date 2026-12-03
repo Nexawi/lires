@@ -57,6 +57,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route path="/leaderboard" element={<Only roles={STAFF}><P.LeaderboardPage /></Only>} />
               <Route path="/candidates/:id" element={<Only roles={STAFF}><P.CandidatePage /></Only>} />
               <Route path="/benchmark" element={<Only roles={STAFF}><P.BenchmarkPage /></Only>} />
+              <Route path="/insights" element={<Only roles={STAFF}><P.InsightsPage /></Only>} />
               <Route path="/reports" element={<Only roles={STAFF}><P.ReportsPage /></Only>} />
               <Route path="/reports/:id" element={<Only roles={STAFF}><P.ReportDetailPage /></Only>} />
               <Route path="/interviews" element={<Only roles={STAFF}><P.InterviewsPage /></Only>} />

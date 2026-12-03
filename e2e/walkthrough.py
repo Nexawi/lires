@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 # sidebar items per role, as in frontend/src/shell/nav.ts (navFor)
-STAFF = ["Overview", "Jobs", "Applicants", "Interviews", "Benchmarks", "Reports", "Add CVs", "Company profile"]
+STAFF = ["Overview", "Jobs", "Applicants", "Interviews", "Insights", "Benchmarks", "Reports", "Add CVs", "Company profile"]
 ROLES = {
     "candidate": ("Candidate", ["Overview", "Find jobs", "Applications", "Profile & CV"]),
     "recruiter": ("Recruiter", STAFF + ["Settings"]),
@@ -157,7 +157,7 @@ def recruiter_flow(page: Page, w: Watch, rows: list[Row], role: str, theme: str,
         page.get_by_role("button", name="Compare", exact=True).click()
         page.wait_for_url("**/benchmark?ids=*", timeout=10000)
         settle(page, 8)
-        for name in ("Where they sit in the pool", "Criteria side by side", "Value for money"):
+        for name in ("Where they sit in the pool", "Criteria side by side", "Value for money", "Against the company and the market"):
             region = page.get_by_role("region", name=name)
             if not region.count() or region.locator("[role=img], svg").count() == 0:
                 row.problems.append(f"'{name}' did not draw")
@@ -175,6 +175,65 @@ def recruiter_flow(page: Page, w: Watch, rows: list[Row], role: str, theme: str,
     except Exception as e:  # noqa: BLE001
         row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
     row.problems += w.errors[e0:]
+
+
+CHARTS = ("Scores among this job's applicants", "Criteria against the job", "Spread across the company", "Criteria against the company",
+          "Skills against the company", "Salary against the market", "Skills against the market")
+
+
+def comparison_flow(page: Page, w: Watch, rows: list[Row], role: str, theme: str, out: Path):
+    """Every level in detail: the Benchmarks head to head, the candidate's Comparison tab and the report section."""
+    def step(label: str, fn):
+        row = Row(role, theme, label)
+        rows.append(row)
+        e0, _ = w.mark()
+        try:
+            fn(row)
+        except Exception as e:  # noqa: BLE001
+            row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
+        row.problems += w.errors[e0:]
+
+    def bench(row: Row):
+        nav_click(page, "Applicants")
+        settle(page)
+        boxes = page.get_by_role("checkbox", name="Select ", exact=False)
+        for i in range(2):
+            boxes.nth(i).check()
+        page.get_by_role("button", name="Compare", exact=True).click()
+        page.wait_for_url("**/benchmark?ids=*", timeout=10000)
+        settle(page, 8)
+        page.get_by_role("table", name="Head to head").wait_for(timeout=10000)
+        page.get_by_role("table", name="Skills side by side").wait_for(timeout=10000)
+        levels = page.get_by_role("region", name="Levels in detail")
+        if levels.locator("svg").count() == 0:
+            row.problems.append("'Levels in detail' did not draw")
+        page.screenshot(path=str(out / f"{role}_{theme}_benchmarks-detail.png"), full_page=True)
+
+    def candidate(row: Row):
+        nav_click(page, "Applicants")
+        settle(page)
+        page.locator("tbody tr").first.click()
+        page.get_by_role("button", name="Open full profile").click()
+        page.wait_for_url("**/candidates/*", timeout=10000)
+        settle(page)
+        page.get_by_role("tab", name="Comparison").click()
+        page.get_by_role("heading", name="This job", exact=True).wait_for(timeout=10000)
+        for name in CHARTS:
+            if page.get_by_role("img", name=name, exact=False).count() == 0 and page.get_by_role("list", name=name).count() == 0:
+                row.problems.append(f"'{name}' did not draw")
+        page.screenshot(path=str(out / f"{role}_{theme}_candidate-comparison.png"), full_page=True)
+
+    def report(row: Row):
+        nav_click(page, "Reports")
+        settle(page)
+        page.locator("tbody tr").first.click()
+        page.wait_for_url("**/reports/*", timeout=10000)
+        page.get_by_role("heading", name="Comparison in detail", exact=True).wait_for(timeout=10000)
+        page.get_by_role("heading", name="The market", exact=True).wait_for(timeout=10000)
+
+    step("Benchmarks head to head", bench)
+    step("Candidate comparison", candidate)
+    step("Report comparison in detail", report)
 
 
 def walk(base: str, cv: Path, out: Path, themes: list[str]) -> list[Row]:
@@ -221,6 +280,8 @@ def walk(base: str, cv: Path, out: Path, themes: list[str]) -> list[Row]:
                     candidate_flow(page, w, base, cv, rows, role, theme, out)
                 if role == "recruiter":
                     recruiter_flow(page, w, rows, role, theme, out)
+                if role in ("recruiter", "manager"):
+                    comparison_flow(page, w, rows, role, theme, out)
                 ctx.close()
         browser.close()
     return rows

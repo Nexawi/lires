@@ -11,7 +11,7 @@ const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8"
 const files = readdirSync(dir).filter((f) => f.endsWith(".js"));
 const kb = (f) => gzipSync(readFileSync(join(dir, f))).length / 1024;
 const HEAVY = /(?:from\s*|import\s*)["']\.\/(charts|pdf)-[\w-]+\.js["']/g;
-const MAY_IMPORT_HEAVY = /^(BenchmarkPage|CvViewer|pdf|charts)-/;
+const MAY_IMPORT_HEAVY = /^(BenchmarkPage|InsightsPage|CvViewer|pdf|charts)-/;
 const problems = [];
 
 const entry = files.filter((f) => /^index-/.test(f));

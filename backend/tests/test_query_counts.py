@@ -107,7 +107,7 @@ def test_compare_query_budget(c):
                 Application.job_id == job_id, Application.suitability_score.isnot(None))
                 .order_by(Application.application_id).limit(4)]
         return "/api/compare?ids=" + ",".join(map(str, ids))
-    _assert_flat(c, path, 10)
+    _assert_flat(c, path, 11)  # +1: company-wide skills for the company comparison (once per company, not per candidate)
 
 
 def test_reports_query_budget(c):
@@ -116,3 +116,33 @@ def test_reports_query_budget(c):
 
 def test_analytics_query_budget(c):
     _assert_flat(c, lambda c, j: "/api/analytics", 15)
+
+
+def test_application_detail_query_budget(c):
+    """The full comparison on one application must not grow with the company's size (review finding 3)."""
+    def path(c, job_id):
+        with c.app.app_context():
+            aid = Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None)) \
+                .order_by(Application.application_id).first().application_id
+        return f"/api/applications/{aid}"
+    _assert_flat(c, path, 40)
+
+
+def test_company_comparison_loads_criteria_not_whole_evaluations(c):
+    """The company-wide query reads only the criteria out of each evaluation, not summaries and questions too."""
+    h = token(c, RECRUITER)
+    job_id = _company_job(c)
+    with c.app.app_context():
+        aid = Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None)) \
+            .order_by(Application.application_id).first().application_id
+        engine = db.engine
+    seen: list[str] = []
+    grab = lambda conn, cursor, stmt, params, ctx, many: seen.append(stmt)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", grab)
+    try:
+        assert c.get(f"/api/applications/{aid}", headers=h).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", grab)
+    company_wide = [s for s in seen if "applications.job_id IN" in s and "suitability_score IS NOT NULL" in s]
+    assert company_wide, "expected one company-wide query"
+    assert not any("applications.evaluation_json AS" in s for s in company_wide), company_wide[0][:400]

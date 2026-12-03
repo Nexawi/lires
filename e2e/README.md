@@ -10,7 +10,7 @@ in light and dark, at 1280×800. For every sidebar page it checks that
 - coming back to the first page within a minute makes no new request for its data (it comes from the cache),
 
 and it walks the main flows: the candidate replaces their CV, opens it in the in-app viewer and applies to a job;
-the recruiter selects three applicants, compares them (the three chart sections must draw) and opens a candidate's
+the recruiter selects three applicants, compares them (the four chart sections must draw) and opens a candidate's
 CV tab. Screenshots of every page go to the output folder. The script prints a table and exits 1 if anything failed.
 
 ## Run it

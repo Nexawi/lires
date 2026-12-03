@@ -33,9 +33,9 @@ describe("navigation per role", () => {
     expect(flat("candidate")).toEqual(["Overview /me", "Find jobs /me/jobs", "Applications /me/applications", "Profile & CV /me/profile"]);
   });
   it("recruiter", () => {
-    expect(navFor("recruiter").map((g) => g.title)).toEqual(["Work", "Insights", "Tools", "Company"]);
+    expect(navFor("recruiter").map((g) => g.title)).toEqual(["Work", "Analysis", "Tools", "Company"]);
     expect(flat("recruiter")).toEqual(["Overview /analytics", "Jobs /jobs", "Applicants /leaderboard", "Interviews /interviews",
-      "Benchmarks /benchmark", "Reports /reports", "Add CVs /upload", "Company profile /company", "Settings /settings"]);
+      "Insights /insights", "Benchmarks /benchmark", "Reports /reports", "Add CVs /upload", "Company profile /company", "Settings /settings"]);
   });
   it("manager adds rubrics and team after company profile", () => {
     expect(navFor("manager").find((g) => g.title === "Company")!.items.map((i) => i.label))
@@ -81,5 +81,22 @@ describe("AppShell", () => {
   it("marks the current page", () => {
     shell("recruiter");
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("refresh from anywhere", () => {
+  it("the sidebar button and F5 reload the data on screen without reloading the app", () => {
+    vi.spyOn(api, "get").mockResolvedValue({ data: { unread: 0 } });
+    const inv = vi.spyOn(queryClient, "invalidateQueries");
+    shell("recruiter");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(inv).toHaveBeenCalledTimes(1);
+    const f5 = new KeyboardEvent("keydown", { key: "F5", cancelable: true, bubbles: true });
+    window.dispatchEvent(f5);
+    expect(f5.defaultPrevented).toBe(true);
+    expect(inv).toHaveBeenCalledTimes(2);
+    const hard = new KeyboardEvent("keydown", { key: "F5", shiftKey: true, cancelable: true, bubbles: true });
+    window.dispatchEvent(hard);
+    expect(hard.defaultPrevented).toBe(false);  // Shift+F5 still reloads the whole app
   });
 });

@@ -107,11 +107,18 @@ export interface Evaluation {
 
 export interface Benchmark {
   local: { rank: number; batch_size: number; percentile: number; batch_avg: number; batch_median: number;
-    batch_top: number; batch_avg_car: number | null; criteria: { name: string; score: number; batch_avg: number }[] };
+    batch_top: number; batch_avg_car: number | null; batch_median_car?: number | null; car?: number | null;
+    p25?: number | null; p75?: number | null; threshold?: number; scores?: number[]; gap_to_top?: number | null; gap_to_threshold?: number;
+    criteria: { name: string; score: number; batch_avg: number | null; weight?: number; batch_median?: number | null; p25?: number | null; p75?: number | null }[] };
   organizational: { population: number; percentile: number; org_avg: number; historical_avg: number | null;
-    historical_count: number; other_applications: { job_title: string; job_code: string; score: number; rank: number; status: string }[] };
+    historical_count: number; other_applications: { job_title: string; job_code: string; score: number; rank: number; status: string }[];
+    org_median?: number | null; p25?: number | null; p75?: number | null;
+    advanced?: { count: number; avg: number | null }; hired?: { count: number; avg: number | null };
+    criteria?: { name: string; score: number; company_avg: number | null; company_median: number | null; count: number }[];
+    skills?: { skill: string; candidate: number; company_avg: number | null; holders: number; population: number }[] };
   market: { source: string; fetched_at: string; salary_p25: number; salary_p50: number; salary_p75: number;
     median_suitability: number; salary_delta_pct: number | null; market_car: number | null; score_delta: number;
+    car?: number | null; salary_used?: number | null; salary_source?: string | null;
     skills: { skill: string; candidate: number; market: number | null; delta: number | null; prevalence: number | null }[] };
 }
 

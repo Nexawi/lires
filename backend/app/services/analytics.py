@@ -52,6 +52,27 @@ def _upcoming(company_id: int, n: int = 5) -> list[dict]:
              "application_id": i.application_id, "candidate_id": i.application.candidate_id} for i in q]
 
 
+STAGE_NAMES = {"evaluated": "Waiting for review", "shortlisted": "Shortlisted", "interview": "Interview", "hold": "On hold",
+               "hired": "Hired", "rejected": "Not selected", "withdrawn": "Withdrawn", "failed": "Couldn't be read"}
+
+
+def _flow(apps) -> list[dict]:
+    """The pipeline as flows for a Sankey diagram: applied → scored (or not) → against the job's pass mark → stage now."""
+    from collections import Counter
+    links: Counter = Counter()
+    for a in apps:
+        if a.suitability_score is None:
+            nxt = ("Couldn't be read" if a.status == "failed" else "Still being screened"
+                   if a.status in ("received", "processing") else "Withdrawn before scoring")
+            links[("Applied", nxt)] += 1
+            continue
+        links[("Applied", "Scored")] += 1
+        band = "At or above the pass mark" if a.suitability_score >= (a.job.threshold or 75) else "Below the pass mark"
+        links[("Scored", band)] += 1
+        links[(band, STAGE_NAMES.get(a.status, a.status.replace("_", " ").title()))] += 1
+    return [{"source": s, "target": t, "value": v} for (s, t), v in links.items() if v]
+
+
 def _overview(all_jobs, company_id: int, weekly: list[dict]) -> dict:
     """The recruiter Overview: three figures and the oldest applications still waiting for a review."""
     from datetime import timedelta
@@ -205,18 +226,21 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
                for a in scored if a.salary_used]
     top = sorted(scored, key=lambda a: (-(a.suitability_score or 0), a.cost_to_ability_ratio or 1e9))[:5]
 
+    from .pool import pool_scores, pool_stats
     by_job = []
     for j in all_jobs:
         s = [a.suitability_score for a in j.applications if a.suitability_score is not None]
         by_job.append({"job_id": j.job_id, "code": j.code, "title": j.title, "applicants": len(j.applications),
                        "avg_score": round(statistics.mean(s), 1) if s else None,
                        "top_score": round(max(s), 1) if s else None,
-                       "recommended": sum(1 for x in s if x >= (j.threshold or 75))})
+                       "recommended": sum(1 for x in s if x >= (j.threshold or 75)),
+                       "pool": pool_stats(pool_scores(j.applications))})
 
     kpis["platform_applicants"] = sum(1 for a in apps if a.source == "platform")
     weekly = _weekly(apps)
     return {"job": job.to_dict() if job else None, "kpis": kpis,
             "overview": _overview(all_jobs, company_id, weekly) if job is None else None,
+            "flow": _flow(apps),
             "applicants_per_week": weekly, "upcoming_interviews": _upcoming(company_id), "distribution": distribution,
             "funnel": funnel, "skills_heatmap": heat, "advisory": advisory, "scatter": scatter,
             "top_candidates": [a.to_dict(with_eval=False) for a in top], "by_job": by_job}

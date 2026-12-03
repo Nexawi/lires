@@ -17,7 +17,8 @@ from datetime import timedelta
 import requests
 
 from ..extensions import db
-from ..models import Application, JobPosting, MarketBenchmark, utcnow
+from ..models import Application, JobPosting, MarketBenchmark, SkillProfile, utcnow
+from .pool import MIN_POOL, criteria_rows as _criteria, job_pool, pool_scores, pool_stats
 
 REFERENCE_SOURCE = "LIRES GCC Reference Dataset 2026"
 
@@ -179,6 +180,64 @@ def warm_benchmark_cache(apps: list[Application], svc: MarketBenchmarkService) -
     return cache
 
 
+ADVANCED = ("shortlisted", "interview", "hired")
+
+
+def _group(values: list[float]) -> dict:
+    return {"count": len(values), "avg": round(statistics.mean(values), 1) if len(values) >= MIN_POOL else None}
+
+
+def _company_detail(cache: dict, company_id: int, org_rows) -> dict:
+    """Company-wide criterion scores and skill proficiencies, looked up once per company per request."""
+    key = ("org_detail", company_id)
+    if key in cache:
+        return cache[key]
+    live = [r for r in org_rows if r.status != "withdrawn"]
+    criteria: dict[str, list[float]] = {}
+    for r in live:
+        for c in _criteria(r.criteria):
+            criteria.setdefault(c["name"], []).append(c["score"])
+    people = {r.candidate_id for r in live}
+    skills: dict[str, dict[int, float]] = {}
+    if people:
+        applicants = (db.session.query(Application.candidate_id).join(JobPosting)
+                      .filter(JobPosting.company_id == company_id, Application.suitability_score.isnot(None),
+                              Application.status != "withdrawn"))
+        for cid, name, level in db.session.query(SkillProfile.candidate_id, SkillProfile.skill_name,
+                                                 SkillProfile.proficiency_level).filter(
+                SkillProfile.candidate_id.in_(applicants)):
+            held = skills.setdefault(name, {})
+            held[cid] = max(held.get(cid, 0), level or 0)
+    cache[key] = {"criteria": criteria, "skills": skills, "population": len(people)}
+    return cache[key]
+
+
+def _company_comparison(app: Application, company: dict, org_rows, skill_rows: list[dict]) -> dict:
+    live = [r for r in org_rows if r.status != "withdrawn"]
+    st = pool_stats([r.suitability_score for r in live])
+    # leave the person out, not just this application: their other applications here aren't a benchmark for them
+    others = [r for r in live if r.application_id != app.application_id and r.candidate_id != app.candidate_id]
+    crit = []
+    for c in _criteria((app.evaluation_json or {}).get("criteria")):
+        vals = company["criteria"].get(c["name"], [])
+        enough = len(vals) >= MIN_POOL
+        crit.append({"name": c["name"], "score": c["score"], "count": len(vals),
+                     "company_avg": round(statistics.mean(vals), 1) if enough else None,
+                     "company_median": round(statistics.median(vals), 1) if enough else None})
+    skills = []
+    for row in skill_rows:
+        held = company["skills"].get(row["skill"], {})
+        skills.append({"skill": row["skill"], "candidate": row["candidate"], "holders": len(held),
+                       "population": company["population"],
+                       "company_avg": round(statistics.mean(held.values()), 1) if len(held) >= MIN_POOL else None})
+    return {
+        "org_median": st["median"] if st else None, "p25": st["p25"] if st else None, "p75": st["p75"] if st else None,
+        "advanced": _group([r.suitability_score for r in others if r.status in ADVANCED]),
+        "hired": _group([r.suitability_score for r in others if r.status == "hired"]),
+        "criteria": crit, "skills": skills,
+    }
+
+
 def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | None = None) -> dict:
     """Local / organisational / market benchmark block for one application. `cache` (optional) shares the
     company-wide and market lookups between several calls in one request."""
@@ -190,10 +249,14 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
     org_key = ("org", job.company_id)
     if org_key not in cache:
         company_jobs = db.session.query(JobPosting.job_id).filter(JobPosting.company_id == job.company_id)
-        cache[org_key] = db.session.query(Application.job_id, Application.suitability_score).filter(
+        cache[org_key] = db.session.query(
+            Application.application_id, Application.job_id, Application.suitability_score, Application.status,
+            Application.evaluation_json["criteria"].label("criteria"), Application.candidate_id).filter(
             Application.suitability_score.isnot(None), Application.job_id.in_(company_jobs)).all()
-    org = [s for _, s in cache[org_key]]
-    org_hist = [s for j, s in cache[org_key] if j != job.job_id]
+    org_rows = cache[org_key]
+    org = [r.suitability_score for r in org_rows]
+    org_hist = [r.suitability_score for r in org_rows if r.job_id != job.job_id]
+    company = _company_detail(cache, job.company_id, org_rows)
     batch_car = [a.cost_to_ability_ratio for a in job.applications if a.cost_to_ability_ratio]
     role = cache.get(("role", job.title)) or svc.role_benchmark(job.title)
     market_car = round(role.avg_salary / MARKET_MEDIAN_SUITABILITY, 2) if role.avg_salary else None
@@ -201,13 +264,21 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
     # criterion-level comparison vs batch average
     crit_batch: dict[str, list[float]] = {}
     for a in job.applications:
-        for c in (a.evaluation_json or {}).get("criteria", []):
+        for c in _criteria((a.evaluation_json or {}).get("criteria")):
             crit_batch.setdefault(c["name"], []).append(c["score"])
+    pool = job_pool(job)
     crit_rows = []
-    for c in (app.evaluation_json or {}).get("criteria", []):
+    for c in _criteria((app.evaluation_json or {}).get("criteria")):
         vals = crit_batch.get(c["name"], [])
-        crit_rows.append({"name": c["name"], "score": c["score"],
-                          "batch_avg": round(statistics.mean(vals), 1) if vals else None})
+        pvals = pool["criteria"].get(c["name"], [])
+        pst = pool_stats(pvals)
+        crit_rows.append({"name": c["name"], "score": c["score"], "weight": c.get("weight", 0),
+                          "batch_avg": round(statistics.mean(vals), 1) if vals else None,
+                          "batch_median": pst["median"] if pst else (round(statistics.median(pvals), 1) if pvals else None),
+                          "p25": pst["p25"] if pst else None, "p75": pst["p75"] if pst else None})
+    job_scores = pool_scores(job.applications)
+    job_stats = pool_stats(job_scores)
+    threshold = job.threshold or 75
 
     skills = [s.skill_name for s in app.candidate.skills]
     sb = cache.get(("skills", job.title))
@@ -221,6 +292,7 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
                            "delta": round((s.proficiency_level or 0) - (m.market_avg_score or 0), 1) if m else None,
                            "prevalence": m.prevalence if m else None})
 
+    org_extra = _company_comparison(app, company, org_rows, skill_rows)
     other_apps = [a for a in app.candidate.applications
                   if a.application_id != app.application_id and a.job and a.job.company_id == job.company_id]
     return {
@@ -230,6 +302,13 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
             "batch_median": round(statistics.median(batch), 1) if batch else None,
             "batch_top": round(max(batch), 1) if batch else None,
             "batch_avg_car": round(statistics.mean(batch_car), 2) if batch_car else None,
+            "batch_median_car": round(statistics.median(batch_car), 2) if batch_car else None,
+            "car": app.cost_to_ability_ratio,
+            "p25": job_stats["p25"] if job_stats else None, "p75": job_stats["p75"] if job_stats else None,
+            "scores": sorted(job_scores),  # staff only; kept in report snapshots so their histogram stays as it was
+            "threshold": threshold,
+            "gap_to_top": round(max(batch) - score, 1) if batch else None,
+            "gap_to_threshold": round(score - threshold, 1),
             "criteria": crit_rows,
         },
         "organizational": {
@@ -237,6 +316,7 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
             "org_avg": round(statistics.mean(org), 1) if org else None,
             "historical_avg": round(statistics.mean(org_hist), 1) if org_hist else None,
             "historical_count": len(org_hist),
+            **org_extra,
             "other_applications": [{"job_title": a.job.title, "job_code": a.job.code,
                                     "score": a.suitability_score, "rank": a.rank, "status": a.status}
                                    for a in other_apps],
@@ -248,6 +328,7 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
             "salary_delta_pct": round(100 * ((app.salary_used or 0) - role.avg_salary) / role.avg_salary, 1)
             if app.salary_used and role.avg_salary else None,
             "market_car": market_car,
+            "car": app.cost_to_ability_ratio, "salary_used": app.salary_used, "salary_source": app.salary_source,
             "score_delta": round(score - (role.market_avg_score or 0), 1),
             "skills": skill_rows,
         },
