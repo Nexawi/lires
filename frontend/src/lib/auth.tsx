@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { api, tokenStore } from "../api/client";
+import { api, runBeforeSignOut, tokenStore } from "../api/client";
 import type { Role, User } from "../api/types";
 
 export const homeFor = (u: User | null) =>
@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const session = useCallback((data: { access_token: string; user: User; home: string }) => {
+    runBeforeSignOut();  // a new account starts with an empty data cache
     tokenStore.set(data.access_token);
     setUser(data.user);
     return { user: data.user, home: data.home || homeFor(data.user) };
@@ -41,7 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (kind: "candidate" | "company", payload: FormData | Record<string, unknown>) =>
     session((await api.post(`/auth/register/${kind}`, payload)).data), [session]);
 
-  const logout = useCallback(() => { tokenStore.clear(); setUser(null); location.assign("/login"); }, []);
+  const logout = useCallback(() => {
+    tokenStore.clear();
+    runBeforeSignOut();
+    setUser(null);
+    location.assign("/login");
+  }, []);
   const can = useCallback((...roles: Role[]) => !!user && roles.includes(user.role), [user]);
 
   return <Ctx.Provider value={{ user, loading, home: homeFor(user), login, register, refresh, logout, can }}>{children}</Ctx.Provider>;

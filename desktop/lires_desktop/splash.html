@@ -1,53 +1,58 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>LIRES</title>
 <style>
+:root{--bg:#FFFFFF;--surface-2:#F7F9FB;--ink:#0F1E2C;--ink-2:#4A5B6C;--ink-3:#637282;--line:#D9E1E8;--line-strong:#B8C5D1;
+  --accent:#1D4F91;--accent-ink:#FFFFFF;--track:#EDF2F7;--band:#CFDDEC;--flag:#A15C07;--critical:#B42318;--critical-soft:#FDECEA;
+  --positive:#1E6B4E;--sidebar:#12304F;--sidebar-ink:#DCE6F0;--sidebar-muted:#93A8BE;--sidebar-active:#7FB0E8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#151B22;--surface-2:#1B232C;--ink:#E6EDF3;--ink-2:#A9B6C3;--ink-3:#8595A5;--line:#26313C;
+  --line-strong:#364452;--accent:#7FB0E8;--accent-ink:#0E1318;--track:#1F2933;--band:#2A3D52;--flag:#E3A64A;--critical:#F07167;
+  --critical-soft:#3B1A18;--positive:#5CC59A;--sidebar:#0B1C2E;--sidebar-ink:#D5E1EC;--sidebar-muted:#8BA0B5;--sidebar-active:#7FB0E8;color-scheme:dark}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:#e2e8f0;
-  font-family:"Segoe UI",Inter,Arial,sans-serif;user-select:none;-webkit-user-select:none}
-body{display:flex;flex-direction:column;padding:26px 32px 22px;border:1px solid #1e293b}
-.head{display:flex;align-items:center;gap:14px}
-.logo{width:48px;height:48px;border-radius:13px;background:#4f46e5;display:flex;align-items:center;
-  justify-content:center;font-size:27px;font-weight:700;color:#fff;position:relative;flex:none}
-.logo i{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:#34d399}
-.name{font-size:22px;font-weight:700;letter-spacing:3px}
-.sub{font-size:12px;color:#94a3b8;margin-top:2px}
-#title{margin:20px 0 10px;font-size:14px;color:#a5b4fc;font-weight:600}
-ul{list-style:none;margin:0;padding:0}
-li{display:flex;align-items:flex-start;gap:10px;padding:4px 0;font-size:13px;color:#64748b}
-li .ic{width:16px;height:16px;margin-top:1px;border-radius:50%;border:2px solid #334155;flex:none;position:relative}
-li .t{flex:none;width:118px}
-li .d{color:#64748b;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-li[data-state=active]{color:#e2e8f0}
-li[data-state=active] .ic{border-color:#6366f1 #6366f1 #6366f1 transparent;animation:spin .8s linear infinite}
-li[data-state=done]{color:#e2e8f0}
-li[data-state=done] .ic{background:#10b981;border-color:#10b981}
-li[data-state=done] .ic::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;
-  border:solid #0b1220;border-width:0 2px 2px 0;transform:rotate(45deg)}
-li[data-state=warn]{color:#e2e8f0}
-li[data-state=warn] .ic{background:#f59e0b;border-color:#f59e0b}
-li[data-state=warn] .ic::after{content:"!";position:absolute;inset:0;font:700 11px/12px Arial;color:#0b1220;text-align:center}
-li[data-state=warn] .d{color:#fbbf24}
-li[data-state=error]{color:#fecaca}
-li[data-state=error] .ic{background:#ef4444;border-color:#ef4444}
-li[data-state=error] .ic::after{content:"×";position:absolute;inset:0;font:700 13px/11px Arial;color:#0b1220;text-align:center}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:"Public Sans","Segoe UI",system-ui,Arial,sans-serif;font-size:13px;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;border:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:12px;padding:18px 28px;background:var(--sidebar);color:var(--sidebar-ink)}
+.head svg{flex:none}
+.name{font-size:15px;font-weight:600;letter-spacing:.24em}
+.sub{font-size:12px;color:var(--sidebar-muted);margin-top:1px}
+.main{flex:1;display:flex;flex-direction:column;padding:20px 28px 20px;min-height:0}
+#title{margin:0 0 10px;font-size:15px;font-weight:600}
+ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li{display:flex;align-items:center;gap:10px;height:34px;border-bottom:1px solid var(--line);color:var(--ink-3)}
+li .ic{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-strong);flex:none;position:relative}
+li .t{flex:none;width:112px}
+li .d{color:var(--ink-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+li[data-state=active],li[data-state=done],li[data-state=warn]{color:var(--ink)}
+li[data-state=active] .ic{border-color:var(--accent) var(--accent) var(--accent) transparent;animation:spin .8s linear infinite}
+li[data-state=done] .ic{background:var(--positive);border-color:var(--positive)}
+li[data-state=done] .ic::after{content:"";position:absolute;left:3px;top:0;width:3px;height:7px;
+  border:solid var(--bg);border-width:0 2px 2px 0;transform:rotate(45deg)}
+li[data-state=warn] .ic{background:var(--flag);border-color:var(--flag)}
+li[data-state=warn] .ic::after{content:"!";position:absolute;inset:0;font:700 10px/10px Arial;color:var(--bg);text-align:center}
+li[data-state=warn] .d{color:var(--flag)}
+li[data-state=error]{color:var(--critical)}
+li[data-state=error] .ic{background:var(--critical);border-color:var(--critical)}
+li[data-state=error] .ic::after{content:"\00d7";position:absolute;inset:0;font:700 12px/10px Arial;color:var(--bg);text-align:center}
 @keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){li[data-state=active] .ic{animation:none;border-color:var(--accent)}.bar b{animation:none!important;width:100%!important;opacity:.4}}
 .prog{margin-top:auto}
-.bar{height:5px;background:#1e293b;border-radius:3px;overflow:hidden}
-.bar b{display:block;height:100%;width:35%;background:#6366f1;border-radius:3px;animation:slide 1.3s infinite ease-in-out}
+.bar{height:6px;background:var(--track);border-radius:3px;overflow:hidden}
+.bar b{display:block;height:100%;width:35%;background:var(--accent);border-radius:3px;animation:slide 1.3s infinite ease-in-out}
 .bar.fixed b{animation:none;transition:width .3s}
 @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;min-height:28px}
-#ptext{font-size:12px;color:#94a3b8}
-button{font:600 12px "Segoe UI",Arial,sans-serif;border-radius:7px;padding:6px 12px;cursor:pointer;
-  border:1px solid #334155;background:#111a2e;color:#e2e8f0}
-button:hover{border-color:#6366f1}
-button.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;min-height:30px}
+#ptext{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+button{font:500 12px "Public Sans","Segoe UI",Arial,sans-serif;border-radius:6px;height:30px;padding:0 12px;cursor:pointer;
+  border:1px solid var(--line-strong);background:var(--bg);color:var(--ink)}
+button:hover{background:var(--surface-2)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #skip{display:none}
 body.downloading #skip{display:inline-block}
-#errbox{display:none;margin-top:4px}
+#errbox{display:none;margin-top:12px}
 #errbox pre{margin:0 0 10px;max-height:96px;overflow:auto;white-space:pre-wrap;word-break:break-word;
-  background:#111827;border:1px solid #7f1d1d;color:#fca5a5;padding:9px 11px;border-radius:8px;
-  font:12px/1.45 Consolas,monospace;user-select:text;-webkit-user-select:text}
+  background:var(--critical-soft);border:1px solid var(--line);color:var(--critical);padding:9px 11px;border-radius:6px;
+  font:12px/1.45 Consolas,ui-monospace,monospace;user-select:text;-webkit-user-select:text}
 .btns{display:flex;gap:8px;justify-content:flex-end}
 body.err #errbox{display:block}
 body.err .prog{display:none}
@@ -56,9 +61,15 @@ body[data-mode=model] li[data-step=server],body[data-mode=model] li[data-step=op
 </style></head>
 <body data-mode="app">
   <div class="head">
-    <div class="logo">L<i></i></div>
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="6" y="21.5" width="22" height="4.5" rx="2.25" fill="var(--sidebar-muted)" fill-opacity=".45"/>
+      <rect x="12.5" y="21.5" width="8.5" height="4.5" rx="1.5" fill="var(--sidebar-active)"/>
+      <rect x="6" y="4" width="4.5" height="22" rx="2.25" fill="var(--sidebar-ink)"/>
+      <circle cx="25" cy="23.75" r="3.6" fill="var(--sidebar-ink)" stroke="var(--sidebar)" stroke-width="1.6"/>
+    </svg>
     <div><div class="name">LIRES</div><div class="sub">AI-assisted recruitment</div></div>
   </div>
+  <div class="main">
   <div id="title">Starting LIRES</div>
   <ul>
     <li data-step="ai"><span class="ic"></span><span class="t">AI server</span><span class="d"></span></li>
@@ -78,6 +89,7 @@ body[data-mode=model] li[data-step=server],body[data-mode=model] li[data-step=op
       <button onclick="pywebview.api.close()">Close</button>
       <button class="primary" onclick="pywebview.api.retry()">Try again</button>
     </div>
+  </div>
   </div>
 <script>
 function setMode(mode) {

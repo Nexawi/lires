@@ -1,53 +1,62 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, errMsg } from "../api/client";
+import { keys } from "../api/keys";
+import { queryClient, useApi } from "../api/query";
 import type { Company } from "../api/types";
-import { PageHeader } from "../components/Shell";
-import { ErrorBox, Icon, Loading, Spinner, useToast } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { Button, Field, FormAlert, Input, PageHeader, PageSkeleton, Section, StatusBadge, Textarea, useToast } from "../ui";
 
 const FIELDS: [keyof Company, string, string?][] = [
-  ["name", "Company name"], ["industry", "Industry"], ["website", "Website", "https://"], ["location", "Location"],
-  ["size", "Company size"], ["logo_url", "Logo URL", "https://"],
+  ["name", "Company name"], ["industry", "Industry"], ["location", "Location"], ["size", "Company size", "e.g. 50–200"],
+  ["website", "Website", "https://"], ["logo_url", "Logo address", "https://"],
 ];
-const CHIP = { pending: "chip-amber", approved: "chip-emerald", suspended: "chip-crimson" } as const;
+const STATUS = { pending: ["hold", "Waiting for approval"], approved: ["hired", "Approved"], suspended: ["rejected", "Suspended"] } as const;
 
 export default function CompanyProfilePage() {
   const { can, refresh } = useAuth();
   const toast = useToast();
-  const [c, setC] = useState<Company | null>(null);
+  const q = useApi<{ company: Company }>(keys.company(), "/company");
   const [form, setForm] = useState<Partial<Company>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const manager = can("manager");
-
-  useEffect(() => { api.get("/company").then((r) => { setC(r.data.company); setForm(r.data.company); }); }, []);
-  if (!c) return <Loading />;
+  const c = q.data?.company;
+  useEffect(() => { if (c) setForm(c); }, [c]);
+  if (!c) return <><PageHeader title="Company profile" /><PageSkeleton variant="form" /></>;
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
     const body = Object.fromEntries([...FIELDS.map(([k]) => k), "description"].map((k) => [k, (form as Record<string, unknown>)[k] ?? ""]));
-    try { const r = await api.put("/company", body); setC(r.data.company); toast("Company profile saved"); refresh().catch(() => {}); }
-    catch (err) { setError(errMsg(err)); } finally { setBusy(false); }
+    try {
+      const r = await api.put("/company", body);
+      queryClient.setQueryData(keys.company(), { company: r.data.company });
+      toast("Company profile saved"); refresh().catch(() => {});
+    } catch (err) { setError(errMsg(err)); } finally { setBusy(false); }
   }
+  const [tone, label] = STATUS[c.status];
 
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg max-w-5xl">
-      <PageHeader eyebrow={<span>Shown to candidates on your job postings</span>} title="Company Profile"
-        chips={<span className={CHIP[c.status]}>{c.status}</span>} />
-      <form onSubmit={save} className="card flex flex-col gap-space-md">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
-          {FIELDS.map(([k, label, ph]) => (
-            <label key={k} className="flex flex-col gap-1"><span className="label">{label}</span>
-              <input className="input" disabled={!manager} placeholder={ph} value={String(form[k] ?? "")} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
-          ))}
-        </div>
-        <label className="flex flex-col gap-1"><span className="label">About the company</span>
-          <textarea className="input h-32 py-space-xs" disabled={!manager} value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-        {error && <ErrorBox msg={error} />}
-        {manager ? <button className="btn-primary self-start" disabled={busy}>{busy ? <Spinner className="text-white" /> : <Icon n="save" />}Save</button>
-          : <p className="font-mono text-label-sm text-outline">Only HR Managers can edit the company profile.</p>}
-      </form>
-    </div>
+    <form onSubmit={save} className="max-w-[860px]">
+      <PageHeader title="Company profile" summary={<span className="flex items-center gap-2"><StatusBadge status={tone} label={label} />Shown to candidates with your jobs.</span>}
+        actions={manager && <Button type="submit" variant="primary" busy={busy}>Save</Button>} />
+      <div className="flex flex-col gap-10">
+        <Section title="Details">
+          <div className="grid gap-4 rounded-panel border border-line bg-surface p-5 sm:grid-cols-2">
+            {FIELDS.map(([k, l, ph]) => (
+              <Field key={k} label={l}>{(id) => <Input id={id} disabled={!manager} placeholder={ph} value={String(form[k] ?? "")} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>
+            ))}
+          </div>
+        </Section>
+        <Section title="About the company">
+          <div className="rounded-panel border border-line bg-surface p-5">
+            <Field label="Description" hint="A few sentences candidates read before applying">{(id, d) =>
+              <Textarea id={id} aria-describedby={d} rows={6} disabled={!manager} value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} />}</Field>
+          </div>
+        </Section>
+        {error && <FormAlert message={error} />}
+        {!manager && <p className="text-sm text-ink-3">Only HR managers can edit the company profile.</p>}
+      </div>
+    </form>
   );
 }

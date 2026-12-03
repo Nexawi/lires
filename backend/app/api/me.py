@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, request, send_file
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import current_user
 
 from ..extensions import db
@@ -17,7 +17,7 @@ from ..services.candidate_view import candidate_application_view, profile_view
 from ..services.events import record_event
 from ..services.pipeline import claim_many, submit
 from ..services.storage import delete_file
-from .common import CANDIDATE, err, qfloat, rate_limited, roles
+from .common import CANDIDATE, err, qfloat, rate_limited, roles, send_cv
 
 bp = Blueprint("me", __name__)
 
@@ -97,7 +97,7 @@ def download_cv():
     cand = _me()
     if not cand.resume_path or not Path(cand.resume_path).exists():
         return err("No CV on file", 404)
-    return send_file(cand.resume_path, as_attachment=True, download_name=cand.resume_filename or "cv")
+    return send_cv(cand.resume_path, cand.resume_filename or "cv")
 
 
 @bp.delete("/me")

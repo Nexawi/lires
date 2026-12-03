@@ -5,6 +5,8 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import current_user
 
+from sqlalchemy.orm import joinedload, selectinload
+
 from ..extensions import db
 from ..models import Application, JobPosting
 from ..services.audit import audit
@@ -116,7 +118,8 @@ def list_jobs():
         like = f"%{request.args['q']}%"
         q = q.filter(db.or_(JobPosting.title.ilike(like), JobPosting.code.ilike(like),
                             JobPosting.department.ilike(like)))
-    jobs = q.order_by(JobPosting.created_at.desc()).all()
+    jobs = q.order_by(JobPosting.created_at.desc()).options(
+        selectinload(JobPosting.applications), joinedload(JobPosting.creator), joinedload(JobPosting.company)).all()
     return jsonify(jobs=[j.to_dict() for j in jobs], default_rubric=DEFAULT_RUBRIC)
 
 

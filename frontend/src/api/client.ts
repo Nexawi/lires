@@ -17,11 +17,16 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
+/** Run before LIRES sends a signed-out user to the sign-in page (the data cache registers here). */
+export const beforeSignOutRedirect: (() => void)[] = [];
+export const runBeforeSignOut = () => beforeSignOutRedirect.forEach((fn) => fn());
+
 api.interceptors.response.use(
   (r) => r,
   (e: AxiosError) => {
     if (e.response?.status === 401 && !String(e.config?.url).includes("/auth/")) {
       tokenStore.clear();
+      runBeforeSignOut();
       if (!["/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/careers"].some((p) => location.pathname.startsWith(p))) location.assign("/login");
     }
     return Promise.reject(e);

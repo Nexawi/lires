@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errMsg } from "../api/client";
 import type { Interview } from "../api/types";
-import { ErrorBox, Icon, Modal, Spinner, useToast } from "./ui";
+import { Button, Dialog, Field, FormAlert, Input, Select, Textarea, useToast } from "../ui";
 
 /** Local date + time from the browser → ISO string with the browser's UTC offset (the API refuses naive times). */
 export function toOffsetIso(dateStr: string, timeStr: string) {
@@ -45,7 +45,7 @@ export function InterviewDialog({ open, onClose, applicationId, existing, candid
     try {
       const r = existing ? await api.put(`/interviews/${existing.interview_id}`, body)
         : await api.post(`/applications/${applicationId}/interviews`, body);
-      toast(existing ? "Interview rescheduled — the candidate has been notified" : "Interview scheduled — invitation sent");
+      toast(existing ? "Interview moved. The candidate has been told." : "Interview scheduled. The invitation is on its way.");
       onDone(r.data.interview); onClose();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
@@ -54,27 +54,28 @@ export function InterviewDialog({ open, onClose, applicationId, existing, candid
     setF({ ...f, [k]: k === "duration_min" ? Number(e.target.value) : e.target.value });
 
   return (
-    <Modal open={open} onClose={onClose} title={`${existing ? "Reschedule" : "Schedule"} interview${candidateName ? ` — ${candidateName}` : ""}`}
-      footer={<><button className="btn-secondary" onClick={onClose}>Cancel</button>
-        <button className="btn-primary" onClick={save} disabled={busy}>{busy ? <Spinner className="text-white" /> : <Icon n="send" />}{existing ? "Reschedule & notify" : "Schedule & send invite"}</button></>}>
-      <div className="flex flex-col gap-space-sm">
-        <div className="grid grid-cols-3 gap-space-sm">
-          <label className="flex flex-col gap-1"><span className="label">Date</span><input className="input" type="date" value={f.date} onChange={set("date")} /></label>
-          <label className="flex flex-col gap-1"><span className="label">Time (your local)</span><input className="input" type="time" value={f.time} onChange={set("time")} /></label>
-          <label className="flex flex-col gap-1"><span className="label">Duration</span>
-            <select className="input" value={f.duration_min} onChange={set("duration_min")}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</select></label>
+    <Dialog open={open} onClose={onClose} title={`${existing ? "Reschedule" : "Schedule"} interview${candidateName ? ` with ${candidateName}` : ""}`}
+      footer={<><Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" icon="send" busy={busy} onClick={save}>{existing ? "Reschedule and notify" : "Schedule and send invite"}</Button></>}>
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Date">{(id) => <Input id={id} type="date" value={f.date} onChange={set("date")} />}</Field>
+          <Field label="Time (your time zone)">{(id) => <Input id={id} type="time" value={f.time} onChange={set("time")} />}</Field>
+          <Field label="Length">{(id) => <Select id={id} value={f.duration_min} onChange={set("duration_min")}>
+            {[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</Select>}</Field>
         </div>
-        <label className="flex flex-col gap-1"><span className="label">Format</span>
-          <select className="input" value={f.mode} onChange={set("mode")}><option value="onsite">On-site</option><option value="online">Online (video link)</option><option value="phone">Phone</option></select></label>
+        <Field label="Format">{(id) => <Select id={id} value={f.mode} onChange={set("mode")}>
+          <option value="onsite">On-site</option><option value="online">Online (video link)</option><option value="phone">Phone</option></Select>}</Field>
         {f.mode === "online"
-          ? <label className="flex flex-col gap-1"><span className="label">Meeting link</span><input className="input" value={f.meeting_link} onChange={set("meeting_link")} placeholder="https://teams.microsoft.com/…" /></label>
-          : <label className="flex flex-col gap-1"><span className="label">{f.mode === "phone" ? "Phone details (optional)" : "Location"}</span><input className="input" value={f.location} onChange={set("location")} placeholder={f.mode === "phone" ? "We'll call +973 …" : "Office address, floor, room"} /></label>}
-        <label className="flex flex-col gap-1"><span className="label">Interviewers</span><input className="input" value={f.interviewers} onChange={set("interviewers")} placeholder="Names shown to the candidate" /></label>
-        <label className="flex flex-col gap-1"><span className="label">Notes for the candidate</span>
-          <textarea className="input h-20 py-space-xs" value={f.notes_to_candidate} onChange={set("notes_to_candidate")} placeholder="What to bring, who to ask for at reception…" /></label>
-        <p className="font-mono text-label-sm text-outline">The candidate gets an in-app invitation and an email with a calendar file, and can confirm or ask for another time.</p>
-        {error && <ErrorBox msg={error} />}
+          ? <Field label="Meeting link">{(id) => <Input id={id} value={f.meeting_link} onChange={set("meeting_link")} placeholder="https://teams.microsoft.com/…" />}</Field>
+          : <Field label={f.mode === "phone" ? "Phone details (optional)" : "Location"}>{(id) =>
+            <Input id={id} value={f.location} onChange={set("location")} placeholder={f.mode === "phone" ? "We'll call +973 …" : "Office address, floor, room"} />}</Field>}
+        <Field label="Interviewers" hint="Shown to the candidate">{(id, d) => <Input id={id} aria-describedby={d} value={f.interviewers} onChange={set("interviewers")} />}</Field>
+        <Field label="Notes for the candidate">{(id) =>
+          <Textarea id={id} rows={3} value={f.notes_to_candidate} onChange={set("notes_to_candidate")} placeholder="What to bring, who to ask for at reception…" />}</Field>
+        <p className="text-sm text-ink-3">The candidate gets an in-app invitation and an email with a calendar file, and can confirm or ask for another time.</p>
+        {error && <FormAlert message={error} />}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

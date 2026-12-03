@@ -1,60 +1,52 @@
 import type { CandidateApplication } from "../api/types";
 import { cls, dateTime } from "../lib/format";
-import { Icon } from "./ui";
+import { Icon } from "../ui";
 
 const STEPS = [
-  { key: "received", label: "Received", icon: "inbox" },
-  { key: "processing", label: "AI screening", icon: "neurology" },
-  { key: "evaluated", label: "Under review", icon: "rate_review" },
-  { key: "shortlisted", label: "Shortlisted", icon: "star" },
-  { key: "interview", label: "Interview", icon: "event" },
-  { key: "hired", label: "Offer", icon: "workspace_premium" },
+  { key: "received", label: "Received" },
+  { key: "processing", label: "AI screening" },
+  { key: "evaluated", label: "Under review" },
+  { key: "shortlisted", label: "Shortlisted" },
+  { key: "interview", label: "Interview" },
+  { key: "hired", label: "Offer" },
 ];
 const TERMINAL: Record<string, { label: string; icon: string; tone: string }> = {
-  rejected: { label: "Not selected", icon: "do_not_disturb_on", tone: "text-error" },
-  withdrawn: { label: "Withdrawn", icon: "undo", tone: "text-outline" },
-  failed: { label: "Needs attention", icon: "error", tone: "text-tertiary" },
+  rejected: { label: "Not selected", icon: "do_not_disturb_on", tone: "text-critical" },
+  withdrawn: { label: "Withdrawn", icon: "undo", tone: "text-ink-3" },
+  failed: { label: "Needs attention: we couldn't read the CV", icon: "error", tone: "text-flag-low" },
 };
 
-/** Progress of one application: Received → AI screening → Under review → Shortlisted → Interview → Offer. */
-export function StageTimeline({ app, compact = false }: { app: CandidateApplication; compact?: boolean }) {
+/** One application's route: Received → AI screening → Under review → Shortlisted → Interview → Offer. */
+export function StageTimeline({ app }: { app: CandidateApplication }) {
   const when = (key: string) => [...app.timeline].reverse().find((t) => t.status === key)?.at;
   const terminal = TERMINAL[app.status];
-  // furthest step reached, from the current status and the history (on hold stays at "Under review")
   const reached = Math.max(
     STEPS.findIndex((s) => s.key === (app.status === "hold" ? "evaluated" : app.status)),
     ...app.timeline.map((t) => STEPS.findIndex((s) => s.key === t.status)),
   );
+  const current = !terminal && app.status !== "hired" ? reached : -1;
   return (
-    <div className="flex flex-col gap-space-sm">
-      <ol className="flex items-start w-full">
+    <div>
+      <ol className="grid grid-cols-6" aria-label="Application progress">
         {STEPS.map((s, i) => {
-          const done = i < reached || (i === reached && (terminal || app.status === "hired"));
-          const current = i === reached && !terminal && app.status !== "hired";
+          const done = i < reached || (i === reached && (!!terminal || app.status === "hired"));
+          const now = i === current;
           return (
-            <li key={s.key} className="flex-1 flex flex-col items-center relative min-w-0">
-              {i > 0 && <span className={cls("absolute top-4 right-1/2 w-full h-0.5", i <= reached ? "bg-secondary" : "bg-surface-container-highest")} />}
-              <span className={cls("relative z-10 w-8 h-8 rounded-full flex items-center justify-center",
-                done ? "bg-secondary text-on-secondary" : current ? "bg-primary-container text-white ring-4 ring-primary/20" : "bg-surface-container-highest text-outline")}>
-                <Icon n={done ? "check" : s.icon} className={cls("text-base", current && app.status === "processing" && "animate-pulse")} />
-              </span>
-              {!compact && <span className={cls("mt-1 text-center font-mono text-label-sm hidden sm:block", current ? "text-primary" : done ? "text-on-surface" : "text-outline")}>{s.label}</span>}
-              {!compact && when(s.key) && <span className="text-center font-mono text-[10px] text-outline hidden sm:block">{dateTime(when(s.key))}</span>}
+            <li key={s.key} className="relative flex flex-col items-start" aria-current={now ? "step" : undefined}>
+              {i > 0 && <span aria-hidden className={cls("absolute right-[calc(100%-6px)] top-[5px] h-[2px] w-[calc(100%-12px)]", i <= reached ? "bg-accent" : "bg-line")} />}
+              <span aria-hidden className={cls("relative z-[1] h-3 w-3 rounded-full border-2",
+                done ? "border-accent bg-accent" : now ? "border-accent bg-surface ring-4 ring-accent/20" : "border-line-strong bg-surface")} />
+              <span className={cls("mt-2 hidden pr-2 text-sm sm:block", now ? "font-semibold text-ink" : done ? "text-ink-2" : "text-ink-3")}>{s.label}</span>
+              {when(s.key) && <span className="num hidden text-xs text-ink-3 sm:block">{dateTime(when(s.key))}</span>}
             </li>
           );
         })}
       </ol>
-      {!compact && !terminal && reached >= 0 && (  // phones: the step labels are hidden, so name the current step here
-        <div className="sm:hidden font-mono text-label-md text-primary">
-          {app.status === "hired" ? "Offer" : STEPS[reached].label}{when(STEPS[reached].key) && <span className="text-outline"> · {dateTime(when(STEPS[reached].key))}</span>}
-        </div>
-      )}
-      {terminal && (
-        <div className={cls("flex items-center gap-space-xs font-mono text-label-md", terminal.tone)}>
-          <Icon n={terminal.icon} className="text-base" />{terminal.label}{when(app.status) && <span className="text-outline">· {dateTime(when(app.status))}</span>}
-        </div>
-      )}
-      {app.status === "hold" && <div className="font-mono text-label-md text-tertiary flex items-center gap-1"><Icon n="pause_circle" className="text-base" />On hold</div>}
+      {current >= 0 && <p className="mt-2 text-sm font-medium sm:hidden">{STEPS[current].label}</p>}
+      {app.status === "hold" && <p className="mt-3 flex items-center gap-1.5 text-sm text-flag-low"><Icon n="pause_circle" className="text-[18px]" />On hold for now</p>}
+      {terminal && <p className={cls("mt-3 flex items-center gap-1.5 text-sm font-medium", terminal.tone)}>
+        <Icon n={terminal.icon} className="text-[18px]" />{terminal.label}
+        {when(app.status) && <span className="num font-normal text-ink-3">· {dateTime(when(app.status))}</span>}</p>}
     </div>
   );
 }

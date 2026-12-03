@@ -1,44 +1,52 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { keys } from "../api/keys";
+import { useApi } from "../api/query";
 import type { BoardJob } from "../api/types";
-import { Empty, Icon, Loading } from "../components/ui";
+import { JobRow } from "../components/JobRow";
 import { useAuth } from "../lib/auth";
-import { JobCard } from "./me/JobBoardPage";
+import { LiresMark } from "../shell/LiresMark";
+import { EmptyState, ErrorState, Icon, Input, SkeletonText } from "../ui";
 
-/** Public job board (no sign-in). Applying needs a candidate account, so job cards lead to sign-in. */
+/** Public job board (no sign-in). Applying needs a candidate account, so jobs lead to sign-in. */
 export default function ApplyPage() {
   const { user, home } = useAuth();
-  const [jobs, setJobs] = useState<BoardJob[] | null>(null);
-  const [q, setQ] = useState("");
-  useEffect(() => { api.get("/public/jobs").then((r) => setJobs(r.data.jobs)); }, []);
-  const shown = (jobs || []).filter((j) => !q || `${j.title} ${j.company_name} ${j.key_skills.join(" ")}`.toLowerCase().includes(q.toLowerCase()));
+  const q = useApi<{ jobs: BoardJob[] }>(keys.publicJobs(), "/public/jobs");
+  const [term, setTerm] = useState("");
+  const shown = (q.data?.jobs ?? []).filter((j) => !term || `${j.title} ${j.company_name} ${j.key_skills.join(" ")}`.toLowerCase().includes(term.toLowerCase()));
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="h-16 px-gutter flex items-center justify-between bg-surface-container-lowest/90 border-b border-white/5">
-        <Link to="/careers" className="flex items-center gap-space-sm"><img src="/favicon.svg" className="h-8 w-8" alt="" />
-          <div><div className="text-headline-sm font-bold uppercase">LIRES Jobs</div><div className="font-mono text-label-sm text-primary uppercase tracking-wider">Open roles across companies</div></div></Link>
-        <nav className="flex items-center gap-space-sm">
-          {user ? <Link to={home} className="btn-primary h-8">Go to LIRES</Link> : <>
-            <Link to="/login" className="btn-outline h-8">Sign in</Link>
-            <Link to="/register" className="btn-emerald h-8 hidden sm:inline-flex">Create account</Link></>}
-        </nav>
-      </header>
-      <main className="px-gutter py-space-lg max-w-[1280px] mx-auto flex flex-col gap-space-md">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-sm">
-          <div><h1 className="text-headline-lg">Open roles</h1>
-            <p className="text-body-sm text-on-surface-variant">Create one profile with your CV, then apply to any role in a click and follow every step.</p></div>
-          <div className="flex items-center bg-surface-container-low px-space-sm rounded-lg gap-1 w-72">
-            <Icon n="search" className="text-on-surface-variant" />
-            <input className="bg-transparent outline-none h-[38px] w-full text-body-sm" placeholder="Title, skill or company" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
+    <div className="min-h-screen bg-bg">
+      <header className="bg-sidebar text-sidebar-ink">
+        <div className="mx-auto flex h-16 max-w-[1080px] items-center justify-between px-6">
+          <Link to="/careers" className="flex items-center gap-2.5"><LiresMark size={30} />
+            <span className="text-[15px] font-semibold tracking-[0.14em]">LIRES</span>
+            <span className="text-sm text-sidebar-muted">Open roles</span></Link>
+          <nav className="flex items-center gap-2">
+            {user ? <Link to={home} className="inline-flex h-9 items-center rounded-control bg-white/[0.12] px-3.5 text-base font-medium text-white hover:bg-white/20">Go to LIRES</Link> : <>
+              <Link to="/login" className="inline-flex h-9 items-center rounded-control px-3.5 text-base font-medium text-sidebar-ink hover:bg-white/10">Sign in</Link>
+              <Link to="/register" className="inline-flex h-9 items-center rounded-control bg-sidebar-active px-3.5 text-base font-medium text-sidebar">Create account</Link></>}
+          </nav>
         </div>
-        {!jobs ? <Loading /> : shown.length === 0 ? <Empty icon="work_off" title="No open roles right now" /> : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md">
-            {shown.map((j) => <JobCard key={j.job_id} j={j} to={user?.role === "candidate" ? `/me/jobs/${j.job_id}` : `/login?next=${encodeURIComponent(`/me/jobs/${j.job_id}`)}`} />)}
+      </header>
+      <main className="mx-auto flex max-w-[1080px] flex-col gap-5 px-6 py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold">Open roles</h1>
+            <p className="mt-1 text-base text-ink-2">Create one profile with your CV, then apply to any role and follow each step.</p>
           </div>
-        )}
+          <label className="relative w-72">
+            <Icon n="search" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[18px] text-ink-3" />
+            <Input aria-label="Search roles" placeholder="Title, skill or company" value={term} onChange={(e) => setTerm(e.target.value)} className="pl-9" />
+          </label>
+        </div>
+        {q.isError ? <ErrorState message="The job list couldn't be loaded." onRetry={() => q.refetch()} />
+          : <div className="rounded-panel border border-line bg-surface">
+            {q.isPending ? <div className="flex flex-col gap-6 p-5">{[0, 1, 2, 3].map((i) => <SkeletonText key={i} lines={3} />)}</div>
+              : shown.length === 0 ? <EmptyState icon="work_off" title={term ? "No roles match your search" : "No open roles right now"} />
+              : <ul className="divide-y divide-line">{shown.map((j) => <JobRow key={j.job_id} j={j}
+                  to={user?.role === "candidate" ? `/me/jobs/${j.job_id}` : `/login?next=${encodeURIComponent(`/me/jobs/${j.job_id}`)}`} />)}</ul>}
+          </div>}
       </main>
     </div>
   );

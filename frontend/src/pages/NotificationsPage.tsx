@@ -1,50 +1,71 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import { keys } from "../api/keys";
+import { queryClient, useApi } from "../api/query";
 import type { AppNotification } from "../api/types";
-import { Empty, Icon, Loading, Segmented } from "../components/ui";
-import { cls, dateTime } from "../lib/format";
+import { Button, EmptyState, ErrorState, PageHeader, Segmented, SkeletonText } from "../ui";
+
+const dayKey = (iso: string) => new Date(iso).toDateString();
+function dayLabel(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export default function NotificationsPage() {
   const nav = useNavigate();
-  const [items, setItems] = useState<AppNotification[] | null>(null);
   const [filter, setFilter] = useState<"all" | "unread">("all");
-
-  const load = () => api.get(`/notifications?limit=200${filter === "unread" ? "&unread=1" : ""}`).then((r) => setItems(r.data.items));
-  useEffect(() => { load(); }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = useApi<{ items: AppNotification[] }>(keys.notifications(200, filter), `/notifications?limit=200${filter === "unread" ? "&unread=1" : ""}`);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
 
   async function open(n: AppNotification) {
-    if (!n.read) await api.post("/notifications/read", { ids: [n.notification_id] });
-    if (n.link) nav(n.link); else load();
+    if (!n.read) { await api.post("/notifications/read", { ids: [n.notification_id] }); refresh(); }
+    if (n.link) nav(n.link);
+  }
+  const groups: { key: string; label: string; items: AppNotification[] }[] = [];
+  for (const n of q.data?.items ?? []) {
+    const k = dayKey(n.created_at);
+    const g = groups[groups.length - 1];
+    if (g?.key === k) g.items.push(n); else groups.push({ key: k, label: dayLabel(n.created_at), items: [n] });
   }
 
   return (
-    <div className="px-gutter max-w-4xl mx-auto mt-space-md flex flex-col gap-space-md">
-      <div className="flex items-center justify-between flex-wrap gap-space-sm">
-        <h1 className="text-headline-lg">Notifications</h1>
-        <div className="flex items-center gap-space-sm">
-          <Segmented value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }]} />
-          <button className="btn-outline" onClick={() => api.post("/notifications/read", { all: true }).then(load)}>
-            <Icon n="done_all" className="text-base" />Mark all read
-          </button>
-        </div>
-      </div>
-      {!items ? <Loading /> : items.length === 0 ? <Empty icon="notifications_off" title="No notifications" /> : (
-        <div className="card p-0 overflow-hidden">
-          {items.map((n) => (
-            <button key={n.notification_id} onClick={() => open(n)}
-              className={cls("w-full text-left px-space-lg py-space-md border-b border-white/5 hover:bg-white/5 flex gap-space-md",
-                !n.read && "bg-primary-container/10")}>
-              <span className={cls("mt-2 w-2 h-2 rounded-full flex-shrink-0", n.read ? "bg-transparent" : "bg-primary")} />
-              <span className="flex-1 min-w-0">
-                <span className="block text-body-md font-semibold">{n.title}</span>
-                {n.body && <span className="block text-body-sm text-on-surface-variant whitespace-pre-line">{n.body}</span>}
-              </span>
-              <span className="font-mono text-label-sm text-outline whitespace-nowrap">{dateTime(n.created_at)}</span>
-            </button>
+    <div className="max-w-[860px]">
+      <PageHeader title="Notifications"
+        actions={<>
+          <Segmented label="Show" value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }]} />
+          <Button variant="ghost" icon="done_all" onClick={() => api.post("/notifications/read", { all: true }).then(refresh)}>Mark all read</Button>
+        </>} />
+      {q.isError ? <ErrorState message="Notifications couldn't be loaded." onRetry={() => q.refetch()} />
+        : q.isPending ? <div aria-busy="true" className="flex flex-col gap-6 rounded-panel border border-line bg-surface p-5"><span role="status" className="sr-only">Loading</span>
+          {[0, 1, 2].map((i) => <SkeletonText key={i} lines={2} />)}</div>
+        : groups.length === 0 ? <div className="rounded-panel border border-line bg-surface"><EmptyState icon="notifications_off" title={filter === "unread" ? "Nothing unread" : "No notifications yet"} /></div>
+        : <div className="flex flex-col gap-8">
+          {groups.map((g) => (
+            <section key={g.key} aria-labelledby={`d-${g.key}`}>
+              <h2 id={`d-${g.key}`} className="mb-2 text-sm font-medium text-ink-3">{g.label}</h2>
+              <ul className="divide-y divide-line rounded-panel border border-line bg-surface">
+                {g.items.map((n) => (
+                  <li key={n.notification_id}>
+                    <button type="button" onClick={() => open(n)} className="grid w-full grid-cols-[12px_minmax(0,1fr)_auto] gap-3 px-5 py-3 text-left hover:bg-surface-2">
+                      <span className="pt-2">{!n.read && <span data-unread aria-label="Unread" className="block h-2 w-2 rounded-full bg-accent" />}</span>
+                      <span className="min-w-0">
+                        <span className={n.read ? "block text-base" : "block text-base font-semibold"}>{n.title}</span>
+                        {n.body && <span className="block whitespace-pre-line text-sm text-ink-2">{n.body}</span>}
+                      </span>
+                      <span className="num pt-0.5 text-sm text-ink-3">{time(n.created_at)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </div>
-      )}
+        </div>}
     </div>
   );
 }

@@ -36,7 +36,8 @@ def candidate_application_view(app: Application, detail: bool = False) -> dict:
     d = {
         "application_id": app.application_id,
         "job": {"job_id": job.job_id, "title": job.title, "code": job.code, "location": job.location,
-                "employment_type": job.employment_type, "company_name": job.company.name if job.company else None},
+                "employment_type": job.employment_type, "company_name": job.company.name if job.company else None,
+                "threshold": job.threshold},
         "status": stage, "stage_label": STAGE_LABELS.get(stage, stage.title()),
         "submitted_at": iso(app.submitted_at), "evaluated_at": iso(app.evaluated_at), "cv_version": app.cv_version,
         "score": app.suitability_score, "tier": ev.get("tier"),

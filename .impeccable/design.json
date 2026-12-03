@@ -1,0 +1,782 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T11:44:46+00:00",
+  "title": "Design System: LIRES",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Tinted Ground",
+        "canonical": "rgb(var(--bg))",
+        "light": "#F3F6F9",
+        "dark": "#0E1318",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#232425",
+          "#3E4042",
+          "#5C5E60",
+          "#7E8083",
+          "#A3A5A7",
+          "#C9CBCC",
+          "#EDEFF0"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "rgb(var(--surface))",
+        "light": "#FFFFFF",
+        "dark": "#151B22",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#404040",
+          "#5D5D5D",
+          "#808080",
+          "#A4A4A4",
+          "#CACACA",
+          "#EEEEEE"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Sheet Header",
+        "canonical": "rgb(var(--surface-2))",
+        "light": "#F7F9FB",
+        "dark": "#1B232C",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#232425",
+          "#3F4041",
+          "#5C5E5F",
+          "#7F8082",
+          "#A3A5A6",
+          "#C9CBCC",
+          "#EDEEEF"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "rgb(var(--ink))",
+        "light": "#0F1E2C",
+        "dark": "#E6EDF3",
+        "tonalRamp": [
+          "#060C12",
+          "#1C252E",
+          "#35414D",
+          "#50606F",
+          "#728293",
+          "#98A7B5",
+          "#C0CCD8",
+          "#E6F0FA"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Steel Ink",
+        "canonical": "rgb(var(--ink-2))",
+        "light": "#4A5B6C",
+        "dark": "#A9B6C3",
+        "tonalRamp": [
+          "#060C12",
+          "#1C252E",
+          "#35414E",
+          "#505F6F",
+          "#718293",
+          "#98A6B5",
+          "#C0CCD9",
+          "#E6F0FA"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Steel Muted",
+        "canonical": "rgb(var(--ink-3))",
+        "light": "#637282",
+        "dark": "#8595A5",
+        "tonalRamp": [
+          "#070C11",
+          "#1D252D",
+          "#36414C",
+          "#525F6D",
+          "#748291",
+          "#9AA6B4",
+          "#C1CCD7",
+          "#E7F0F9"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "rgb(var(--line))",
+        "light": "#D9E1E8",
+        "dark": "#26313C",
+        "tonalRamp": [
+          "#090B0E",
+          "#212528",
+          "#3B4045",
+          "#585E64",
+          "#7A8187",
+          "#9FA5AB",
+          "#C6CBCF",
+          "#EBEFF2"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "rgb(var(--line-strong))",
+        "light": "#B8C5D1",
+        "dark": "#364452",
+        "tonalRamp": [
+          "#080C10",
+          "#1F252A",
+          "#394148",
+          "#555F69",
+          "#76828C",
+          "#9CA6AF",
+          "#C3CCD3",
+          "#E9EFF5"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Lab Blue",
+        "canonical": "rgb(var(--accent))",
+        "light": "#1D4F91",
+        "dark": "#7FB0E8",
+        "tonalRamp": [
+          "#000A21",
+          "#072348",
+          "#1B3F70",
+          "#315E9B",
+          "#5281C3",
+          "#7EA7E0",
+          "#ABCDFD",
+          "#E5EFFE"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Accent Ink",
+        "canonical": "rgb(var(--accent-ink))",
+        "light": "#FFFFFF",
+        "dark": "#0E1318",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#404040",
+          "#5D5D5D",
+          "#808080",
+          "#A4A4A4",
+          "#CACACA",
+          "#EEEEEE"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Lab Blue Wash",
+        "canonical": "rgb(var(--accent-soft))",
+        "light": "#E3ECF7",
+        "dark": "#1A2E45",
+        "tonalRamp": [
+          "#090B0F",
+          "#202429",
+          "#3B4047",
+          "#575E67",
+          "#79818A",
+          "#9FA5AD",
+          "#C6CBD2",
+          "#EAEFF4"
+        ]
+      },
+      "track": {
+        "role": "secondary",
+        "displayName": "Track",
+        "canonical": "rgb(var(--track))",
+        "light": "#EDF2F7",
+        "dark": "#1F2933",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#222427",
+          "#3D4043",
+          "#5A5E62",
+          "#7D8185",
+          "#A1A5A9",
+          "#C8CBCE",
+          "#ECEFF1"
+        ]
+      },
+      "band": {
+        "role": "secondary",
+        "displayName": "Reference Band",
+        "canonical": "rgb(var(--band))",
+        "light": "#CFDDEC",
+        "dark": "#2A3D52",
+        "tonalRamp": [
+          "#070C10",
+          "#1E252C",
+          "#38414A",
+          "#545F6B",
+          "#76828E",
+          "#9BA6B1",
+          "#C3CCD5",
+          "#E8EFF7"
+        ]
+      },
+      "median": {
+        "role": "secondary",
+        "displayName": "Median Steel",
+        "canonical": "rgb(var(--median))",
+        "light": "#5E7A99",
+        "dark": "#7F95AB",
+        "tonalRamp": [
+          "#030C17",
+          "#162535",
+          "#2E4157",
+          "#47607B",
+          "#6883A0",
+          "#90A7C1",
+          "#BACDE2",
+          "#E4F0FE"
+        ]
+      },
+      "flag-low": {
+        "role": "tertiary",
+        "displayName": "Low Amber",
+        "canonical": "rgb(var(--flag-low))",
+        "light": "#A15C07",
+        "dark": "#E3A64A",
+        "tonalRamp": [
+          "#150700",
+          "#371D02",
+          "#5F3300",
+          "#854F14",
+          "#B16F2E",
+          "#D09764",
+          "#F0C097",
+          "#FDEBDB"
+        ]
+      },
+      "flag-low-soft": {
+        "role": "tertiary",
+        "displayName": "Amber Wash",
+        "canonical": "rgb(var(--flag-low-soft))",
+        "light": "#FBEFD9",
+        "dark": "#3A2C14",
+        "tonalRamp": [
+          "#0E0B05",
+          "#292319",
+          "#463F31",
+          "#665C4B",
+          "#897F6C",
+          "#ACA493",
+          "#D1CABC",
+          "#F4EEE3"
+        ]
+      },
+      "critical": {
+        "role": "tertiary",
+        "displayName": "Critical Red",
+        "canonical": "rgb(var(--critical))",
+        "light": "#B42318",
+        "dark": "#F07167",
+        "tonalRamp": [
+          "#1E0100",
+          "#4A0201",
+          "#790F08",
+          "#A7271C",
+          "#D24E3F",
+          "#F17F6F",
+          "#FCB6AB",
+          "#FEE9E6"
+        ]
+      },
+      "critical-soft": {
+        "role": "tertiary",
+        "displayName": "Red Wash",
+        "canonical": "rgb(var(--critical-soft))",
+        "light": "#FDECEA",
+        "dark": "#3B1A18",
+        "tonalRamp": [
+          "#0F0A09",
+          "#2A2221",
+          "#473D3C",
+          "#675A59",
+          "#8B7C7B",
+          "#AEA1A0",
+          "#D2C8C6",
+          "#F5ECEB"
+        ]
+      },
+      "positive": {
+        "role": "tertiary",
+        "displayName": "Outcome Green",
+        "canonical": "rgb(var(--positive))",
+        "light": "#1E6B4E",
+        "dark": "#5CC59A",
+        "tonalRamp": [
+          "#000F08",
+          "#002C1C",
+          "#144B36",
+          "#2A6C51",
+          "#4D9073",
+          "#7CB399",
+          "#AAD7C1",
+          "#D5F8E7"
+        ]
+      },
+      "positive-soft": {
+        "role": "tertiary",
+        "displayName": "Green Wash",
+        "canonical": "rgb(var(--positive-soft))",
+        "light": "#E3F2EC",
+        "dark": "#15302A",
+        "tonalRamp": [
+          "#080C0B",
+          "#1F2623",
+          "#39423F",
+          "#55615C",
+          "#77847F",
+          "#9DA8A3",
+          "#C4CDC9",
+          "#E9F0ED"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Letterhead Steel",
+        "canonical": "rgb(var(--sidebar))",
+        "light": "#12304F",
+        "dark": "#0B1C2E",
+        "tonalRamp": [
+          "#020C18",
+          "#142538",
+          "#2B415A",
+          "#44607F",
+          "#6583A5",
+          "#8DA7C5",
+          "#B7CDE6",
+          "#E3F0FF"
+        ]
+      },
+      "sidebar-ink": {
+        "role": "neutral",
+        "displayName": "Letterhead Ink",
+        "canonical": "rgb(var(--sidebar-ink))",
+        "light": "#DCE6F0",
+        "dark": "#D5E1EC",
+        "tonalRamp": [
+          "#080C0F",
+          "#202529",
+          "#3A4047",
+          "#575F66",
+          "#79818A",
+          "#9EA6AD",
+          "#C5CBD1",
+          "#EAEFF4"
+        ]
+      },
+      "sidebar-muted": {
+        "role": "neutral",
+        "displayName": "Letterhead Muted",
+        "canonical": "rgb(var(--sidebar-muted))",
+        "light": "#93A8BE",
+        "dark": "#8BA0B5",
+        "tonalRamp": [
+          "#050C13",
+          "#1B2530",
+          "#334150",
+          "#4E6072",
+          "#708296",
+          "#96A7B8",
+          "#BFCCDB",
+          "#E5F0FB"
+        ]
+      },
+      "sidebar-active": {
+        "role": "neutral",
+        "displayName": "Letterhead Active",
+        "canonical": "rgb(var(--sidebar-active))",
+        "light": "#7FB0E8",
+        "dark": "#7FB0E8",
+        "tonalRamp": [
+          "#010B1C",
+          "#0B2540",
+          "#204166",
+          "#36608E",
+          "#5783B5",
+          "#82A8D3",
+          "#AFCEF2",
+          "#E4F0FE"
+        ]
+      },
+      "series-1": {
+        "role": "data",
+        "displayName": "Series 1 (Lab Blue, circle)",
+        "canonical": "rgb(var(--series-1))",
+        "light": "#1D4F91",
+        "dark": "#7FB0E8",
+        "tonalRamp": [
+          "#000A21",
+          "#072348",
+          "#1B3F70",
+          "#315E9B",
+          "#5281C3",
+          "#7EA7E0",
+          "#ABCDFD",
+          "#E5EFFE"
+        ]
+      },
+      "series-2": {
+        "role": "data",
+        "displayName": "Series 2 (Teal, square)",
+        "canonical": "rgb(var(--series-2))",
+        "light": "#0F7B7B",
+        "dark": "#4FC1C1",
+        "tonalRamp": [
+          "#000E0E",
+          "#002B2B",
+          "#074A49",
+          "#0A6B6B",
+          "#398F8F",
+          "#6FB2B2",
+          "#A1D6D5",
+          "#CEF8F7"
+        ]
+      },
+      "series-3": {
+        "role": "data",
+        "displayName": "Series 3 (Amber, triangle)",
+        "canonical": "rgb(var(--series-3))",
+        "light": "#A15C07",
+        "dark": "#E3A64A",
+        "tonalRamp": [
+          "#150700",
+          "#371D02",
+          "#5F3300",
+          "#854F14",
+          "#B16F2E",
+          "#D09764",
+          "#F0C097",
+          "#FDEBDB"
+        ]
+      },
+      "series-4": {
+        "role": "data",
+        "displayName": "Series 4 (Violet, diamond)",
+        "canonical": "rgb(var(--series-4))",
+        "light": "#6B3FA0",
+        "dark": "#B794E6",
+        "tonalRamp": [
+          "#120124",
+          "#2D144A",
+          "#4C2C72",
+          "#6D469E",
+          "#9069C6",
+          "#B292E3",
+          "#D4BEFA",
+          "#F1EBFE"
+        ]
+      }
+    },
+    "colorSource": "frontend/src/theme/tokens.css stores RGB channel triples (light on :root, dark on .dark); Tailwind maps each token to rgb(var(--token) / <alpha-value>).",
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one-sentence statement on the sign-in brand column only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in every page header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section, panel, dialog, chart and empty-state headings."
+      },
+      "value": {
+        "displayName": "Value",
+        "purpose": "Score beside a medium range bar; always tabular."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Table cells, form text, paragraphs."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Field labels, hints, status badges, small buttons, tooltips."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table column headers, sidebar group titles, axis labels; sentence case."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The LIRES name beside the mark; the only tracked text."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 12px 32px -8px rgb(15 30 44 / 0.28), 0 2px 6px rgb(15 30 44 / 0.12)",
+        "purpose": "Floating layers only: side panel, dialog, tooltip, toast, rendered CV page."
+      }
+    ],
+    "scrims": [
+      {
+        "name": "panel-scrim",
+        "value": "rgb(var(--ink) / 0.25); dark: rgb(0 0 0 / 0.45)",
+        "purpose": "Behind the side panel."
+      },
+      {
+        "name": "dialog-scrim",
+        "value": "rgb(var(--ink) / 0.30); dark: rgb(0 0 0 / 0.55)",
+        "purpose": "Behind dialogs."
+      }
+    ],
+    "focus": {
+      "value": "outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px",
+      "inputs": "border-color: rgb(var(--accent)); box-shadow: 0 0 0 2px rgb(var(--accent) / 0.25)"
+    },
+    "motion": [
+      {
+        "name": "panel-in",
+        "value": "translateX(24px)+opacity 0 to none, 220ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "Side panel entrance; motion-safe only."
+      },
+      {
+        "name": "shimmer",
+        "value": "background-position -200% to 200%, 1.4s ease-in-out infinite",
+        "purpose": "Skeleton blocks; off under reduced motion."
+      },
+      {
+        "name": "sidebar-width",
+        "value": "width 200ms",
+        "purpose": "Sidebar collapse to icon rail; off under reduced motion."
+      },
+      {
+        "name": "state-color",
+        "value": "transition-colors 150ms",
+        "purpose": "Hover and selection colour changes on controls and rows."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "sidebar-rail",
+        "value": "1180px",
+        "purpose": "Sidebar auto-collapses to a 64px rail below this width."
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "wide",
+        "value": "1440px"
+      }
+    ],
+    "layout": {
+      "sidebar": "248px, rail 64px",
+      "contentMaxWidth": "1320px",
+      "pagePadding": "28px 32px",
+      "tableHeaderRow": "36px",
+      "tableRow": "44px",
+      "sidePanel": "480px or 640px",
+      "dialog": "480px or 720px"
+    },
+    "theme": {
+      "modes": [
+        "light",
+        "dark",
+        "system"
+      ],
+      "default": "system",
+      "storageKey": "lires.theme",
+      "mechanism": ".dark class on <html>, set before first paint by an inline prepaint script"
+    },
+    "icons": "Material Symbols Outlined (bundled), outlined at rest, filled for the active nav item."
+  },
+  "components": [
+    {
+      "name": "Reference-Range Bar (pool mode)",
+      "kind": "custom",
+      "refersTo": "range-bar-track",
+      "description": "The signature: score on a 0-100 track, pool middle half as the band, median tick, marker, H/L flag only outside the range. Company views only.",
+      "html": "<div class=\"ds-rb\" role=\"img\" aria-label=\"Suitability 87.2, above range 64-79\"><span class=\"ds-rb-val\">87.2</span><span class=\"ds-rb-track\"><span class=\"ds-rb-rail\"></span><span class=\"ds-rb-band\" style=\"left:64%;width:15%\"></span><span class=\"ds-rb-median\" style=\"left:71%\"></span><span class=\"ds-rb-mark ds-rb-mark-h\" style=\"left:87.2%\"></span></span><span class=\"ds-rb-flagcol\"><abbr class=\"ds-flag ds-flag-h\" title=\"Above range\">H</abbr></span></div>",
+      "css": ".ds-rb{display:flex;align-items:center;gap:10px;width:320px;font-family:'Public Sans Variable','Public Sans',system-ui,sans-serif;color:rgb(var(--ink))} .ds-rb-val{width:32px;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums lining-nums} .ds-rb-track{position:relative;flex:1;height:14px} .ds-rb-rail{position:absolute;left:0;right:0;top:50%;height:6px;transform:translateY(-50%);border-radius:9999px;background:rgb(var(--track))} .ds-rb-band{position:absolute;top:50%;height:6px;transform:translateY(-50%);border-radius:3px;background:rgb(var(--band))} .ds-rb-median{position:absolute;top:50%;width:2px;height:12px;transform:translate(-50%,-50%);background:rgb(var(--median))} .ds-rb-mark{position:absolute;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:9999px;border:2px solid rgb(var(--surface));background:rgb(var(--ink));box-sizing:border-box} .ds-rb-mark-h{background:rgb(var(--accent))} .ds-rb-mark-l{background:rgb(var(--flag-low))} .ds-rb-flagcol{display:flex;justify-content:flex-end;width:22px} .ds-flag{display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:600;text-decoration:none} .ds-flag-h{background:rgb(var(--accent-soft));color:rgb(var(--accent))} .ds-rb:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:4px}"
+    },
+    {
+      "name": "Reference-Range Bar (threshold mode)",
+      "kind": "custom",
+      "refersTo": "range-bar-band",
+      "description": "Candidate views: the job's pass mark to 100 is the reference. No pool range, median, rank, percentile or flag.",
+      "html": "<div class=\"ds-rbt\" role=\"img\" aria-label=\"Score 69.9, pass mark 75\"><span class=\"ds-rbt-val\">69.9</span><span class=\"ds-rbt-track\"><span class=\"ds-rbt-rail\"></span><span class=\"ds-rbt-band\" style=\"left:75%;width:25%\"></span><span class=\"ds-rbt-mark\" style=\"left:69.9%\"></span></span></div>",
+      "css": ".ds-rbt{display:flex;align-items:center;gap:10px;width:260px;font-family:'Public Sans Variable','Public Sans',system-ui,sans-serif;color:rgb(var(--ink))} .ds-rbt-val{width:32px;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums lining-nums} .ds-rbt-track{position:relative;flex:1;height:14px} .ds-rbt-rail{position:absolute;left:0;right:0;top:50%;height:6px;transform:translateY(-50%);border-radius:9999px;background:rgb(var(--track))} .ds-rbt-band{position:absolute;top:50%;height:6px;transform:translateY(-50%);border-radius:3px;background:rgb(var(--band))} .ds-rbt-mark{position:absolute;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:9999px;border:2px solid rgb(var(--surface));background:rgb(var(--ink));box-sizing:border-box}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one Lab Blue action in a region.",
+      "html": "<button class=\"ds-btn-primary\">Shortlist</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;border:1px solid rgb(var(--accent));background:rgb(var(--accent));color:rgb(var(--accent-ink));font:500 14px/22px 'Public Sans Variable','Public Sans',system-ui,sans-serif;cursor:pointer;transition:background-color .15s} .ds-btn-primary:hover{background:rgb(var(--accent) / 0.9)} .ds-btn-primary:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:2px} .ds-btn-primary:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default button: sheet fill, strong rule border.",
+      "html": "<button class=\"ds-btn-secondary\">Export</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;border:1px solid rgb(var(--line-strong));background:rgb(var(--surface));color:rgb(var(--ink));font:500 14px/22px 'Public Sans Variable','Public Sans',system-ui,sans-serif;cursor:pointer;transition:background-color .15s} .ds-btn-secondary:hover{background:rgb(var(--surface-2))} .ds-btn-secondary:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Low-priority actions such as Show as table.",
+      "html": "<button class=\"ds-btn-ghost\">Show as table</button>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:transparent;color:rgb(var(--ink-2));font:500 13px/18px 'Public Sans Variable','Public Sans',system-ui,sans-serif;cursor:pointer;transition:background-color .15s,color .15s} .ds-btn-ghost:hover{background:rgb(var(--surface-2));color:rgb(var(--ink))} .ds-btn-ghost:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions.",
+      "html": "<button class=\"ds-btn-danger\">Delete account</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:6px;border:1px solid rgb(var(--critical) / 0.4);background:rgb(var(--surface));color:rgb(var(--critical));font:500 14px/22px 'Public Sans Variable','Public Sans',system-ui,sans-serif;cursor:pointer;transition:background-color .15s} .ds-btn-danger:hover{background:rgb(var(--critical-soft))} .ds-btn-danger:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, 36px control, hint below; Lab Blue focus.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-in\">Job title</label><input id=\"ds-in\" class=\"ds-input\" placeholder=\"e.g. Data Analyst\"><p class=\"ds-field-hint\">Shown to candidates.</p></div>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;width:280px;font-family:'Public Sans Variable','Public Sans',system-ui,sans-serif} .ds-field-label{font-size:13px;line-height:18px;font-weight:500;color:rgb(var(--ink))} .ds-input{height:36px;padding:0 12px;border-radius:6px;border:1px solid rgb(var(--line-strong));background:rgb(var(--surface));color:rgb(var(--ink));font-size:14px;caret-color:rgb(var(--accent));transition:border-color .15s} .ds-input::placeholder{color:rgb(var(--ink-3))} .ds-input:focus{outline:none;border-color:rgb(var(--accent));box-shadow:0 0 0 2px rgb(var(--accent) / 0.25)} .ds-field-hint{margin:0;font-size:13px;line-height:18px;color:rgb(var(--ink-3))}"
+    },
+    {
+      "name": "Results Table",
+      "kind": "card",
+      "refersTo": "table-sheet",
+      "description": "Bordered sheet, 36px header in Sheet Header, 44px rows, selected row in Lab Blue Wash.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Candidate</th><th class=\"ds-r\">BHD per point</th><th>Stage</th></tr></thead><tbody><tr tabindex=\"0\"><td>Zainab Al-Mahmood</td><td class=\"ds-r\">15.48</td><td><span class=\"ds-badge ds-badge-accent\">Interview</span></td></tr><tr tabindex=\"0\" class=\"ds-sel\"><td>Tariq Mansoor</td><td class=\"ds-r\">15.86</td><td><span class=\"ds-badge\">Evaluated</span></td></tr></tbody></table>",
+      "css": ".ds-table{width:440px;border-collapse:separate;border-spacing:0;border:1px solid rgb(var(--line));border-radius:10px;overflow:hidden;background:rgb(var(--surface));font:400 14px/22px 'Public Sans Variable','Public Sans',system-ui,sans-serif;color:rgb(var(--ink))} .ds-table th{height:36px;padding:0 16px;text-align:left;font-size:12px;line-height:16px;font-weight:500;color:rgb(var(--ink-3));background:rgb(var(--surface-2));border-bottom:1px solid rgb(var(--line))} .ds-table td{height:44px;padding:0 16px;border-bottom:1px solid rgb(var(--line))} .ds-table tr:last-child td{border-bottom:0} .ds-table tbody tr{cursor:pointer;transition:background-color .15s} .ds-table tbody tr:hover,.ds-table tbody tr:focus-visible{background:rgb(var(--surface-2));outline:none} .ds-table tr.ds-sel{background:rgb(var(--accent-soft))} .ds-r{text-align:right !important;font-variant-numeric:tabular-nums lining-nums} .ds-badge{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;font-size:13px;font-weight:500;background:rgb(var(--surface-2));color:rgb(var(--ink))} .ds-badge-accent{background:rgb(var(--accent-soft));color:rgb(var(--accent))}"
+    },
+    {
+      "name": "Status Badges and Flags",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Stage badges on washes; lab flags only for outliers.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip ds-chip-acc\">Shortlisted</span><span class=\"ds-chip ds-chip-pos\">Hired</span><span class=\"ds-chip ds-chip-low\">On hold</span><span class=\"ds-chip ds-chip-crit\">Not selected</span><abbr class=\"ds-fl ds-fl-h\" title=\"Above range\">H</abbr><abbr class=\"ds-fl ds-fl-l\" title=\"Below range\">L</abbr><abbr class=\"ds-fl ds-fl-c\" title=\"Needs attention\">!</abbr></div>",
+      "css": ".ds-chips{display:flex;align-items:center;gap:8px;font-family:'Public Sans Variable','Public Sans',system-ui,sans-serif} .ds-chip{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;font-size:13px;font-weight:500} .ds-chip-acc{background:rgb(var(--accent-soft));color:rgb(var(--accent))} .ds-chip-pos{background:rgb(var(--positive-soft));color:rgb(var(--positive))} .ds-chip-low{background:rgb(var(--flag-low-soft));color:rgb(var(--flag-low))} .ds-chip-crit{background:rgb(var(--critical-soft));color:rgb(var(--critical))} .ds-fl{display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:600;text-decoration:none} .ds-fl-h{background:rgb(var(--accent-soft));color:rgb(var(--accent))} .ds-fl-l{background:rgb(var(--flag-low-soft));color:rgb(var(--flag-low))} .ds-fl-c{background:rgb(var(--critical-soft));color:rgb(var(--critical))}"
+    },
+    {
+      "name": "Letterhead Sidebar",
+      "kind": "nav",
+      "refersTo": "sidebar",
+      "description": "Steel-blue letterhead with the LIRES mark, grouped items, active item in Letterhead Active.",
+      "html": "<nav class=\"ds-side\"><div class=\"ds-side-head\"><svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" aria-label=\"LIRES\"><rect x=\"6\" y=\"21.5\" width=\"22\" height=\"4.5\" rx=\"2.25\" fill=\"rgb(var(--sidebar-muted) / 0.45)\"/><rect x=\"12.5\" y=\"21.5\" width=\"8.5\" height=\"4.5\" rx=\"1.5\" fill=\"rgb(var(--sidebar-active))\"/><rect x=\"6\" y=\"4\" width=\"4.5\" height=\"22\" rx=\"2.25\" fill=\"rgb(var(--sidebar-ink))\"/><circle cx=\"25\" cy=\"23.75\" r=\"3.6\" fill=\"rgb(var(--sidebar-ink))\" stroke=\"rgb(var(--sidebar))\" stroke-width=\"1.6\"/></svg><div><div class=\"ds-side-word\">LIRES</div><div class=\"ds-side-org\">Gulf Tech Solutions</div></div></div><div class=\"ds-side-group\">Work</div><a class=\"ds-side-item\" href=\"#\">Overview</a><a class=\"ds-side-item ds-on\" href=\"#\" aria-current=\"page\">Applicants</a><a class=\"ds-side-item\" href=\"#\">Interviews</a></nav>",
+      "css": ".ds-side{display:flex;flex-direction:column;gap:2px;width:248px;padding:0 12px 12px;background:rgb(var(--sidebar));color:rgb(var(--sidebar-ink));font-family:'Public Sans Variable','Public Sans',system-ui,sans-serif} .ds-side-head{display:flex;align-items:center;gap:10px;height:64px;margin:0 -12px 8px;padding:0 16px;border-bottom:1px solid rgb(255 255 255 / 0.1)} .ds-side-word{font-size:15px;font-weight:600;letter-spacing:.14em} .ds-side-org{font-size:12px;color:rgb(var(--sidebar-muted))} .ds-side-group{padding:0 10px;margin-bottom:4px;font-size:12px;font-weight:500;color:rgb(var(--sidebar-muted))} .ds-side-item{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:6px;font-size:14px;color:rgb(var(--sidebar-ink) / 0.85);text-decoration:none;transition:background-color .15s,color .15s} .ds-side-item:hover{background:rgb(255 255 255 / 0.07);color:#fff} .ds-side-item.ds-on{background:rgb(var(--sidebar-active) / 0.18);color:#fff;font-weight:500} .ds-side-item:focus-visible{outline:2px solid rgb(var(--accent));outline-offset:2px}"
+    },
+    {
+      "name": "Side Panel",
+      "kind": "custom",
+      "refersTo": "side-panel",
+      "description": "Details open from the right over a scrim; the list stays in view.",
+      "html": "<aside class=\"ds-panel\" role=\"dialog\" aria-label=\"Zainab Al-Mahmood\"><header class=\"ds-panel-head\"><h2>Zainab Al-Mahmood</h2><button class=\"ds-panel-x\" aria-label=\"Close\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path d=\"M6 6l12 12M18 6L6 18\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg></button></header><div class=\"ds-panel-body\">Evaluation report, criteria ranges and CV.</div><footer class=\"ds-panel-foot\"><button class=\"ds-panel-btn\">Shortlist</button></footer></aside>",
+      "css": ".ds-panel{display:flex;flex-direction:column;width:480px;height:360px;background:rgb(var(--surface));border-left:1px solid rgb(var(--line));box-shadow:0 12px 32px -8px rgb(15 30 44 / 0.28),0 2px 6px rgb(15 30 44 / 0.12);font:400 14px/22px 'Public Sans Variable','Public Sans',system-ui,sans-serif;color:rgb(var(--ink));animation:ds-panel-in .22s cubic-bezier(.16,1,.3,1)} .ds-panel-head{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 20px;border-bottom:1px solid rgb(var(--line))} .ds-panel-head h2{margin:0;font-size:16px;font-weight:600} .ds-panel-x{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:rgb(var(--ink-2));cursor:pointer} .ds-panel-x:hover{background:rgb(var(--surface-2));color:rgb(var(--ink))} .ds-panel-body{flex:1;padding:20px;color:rgb(var(--ink-2))} .ds-panel-foot{display:flex;justify-content:flex-end;padding:12px 20px;border-top:1px solid rgb(var(--line))} .ds-panel-btn{height:36px;padding:0 14px;border-radius:6px;border:1px solid rgb(var(--accent));background:rgb(var(--accent));color:rgb(var(--accent-ink));font-weight:500;cursor:pointer} @keyframes ds-panel-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}} @media (prefers-reduced-motion:reduce){.ds-panel{animation:none}}"
+    },
+    {
+      "name": "Skeleton Table",
+      "kind": "custom",
+      "refersTo": "table-sheet",
+      "description": "Every list loads as a skeleton of its own shape; shimmer off under reduced motion.",
+      "html": "<div class=\"ds-sk\" aria-busy=\"true\"><div class=\"ds-sk-head\"></div><div class=\"ds-sk-row\"><span style=\"width:22%\"></span><span style=\"width:30%;height:8px\"></span><span style=\"width:12%\"></span></div><div class=\"ds-sk-row\"><span style=\"width:22%\"></span><span style=\"width:30%;height:8px\"></span><span style=\"width:12%\"></span></div><div class=\"ds-sk-row\"><span style=\"width:22%\"></span><span style=\"width:30%;height:8px\"></span><span style=\"width:12%\"></span></div></div>",
+      "css": ".ds-sk{width:440px;border:1px solid rgb(var(--line));border-radius:10px;overflow:hidden;background:rgb(var(--surface))} .ds-sk-head{height:36px;background:rgb(var(--surface-2));border-bottom:1px solid rgb(var(--line))} .ds-sk-row{display:flex;align-items:center;gap:24px;height:44px;padding:0 16px;border-bottom:1px solid rgb(var(--line))} .ds-sk-row:last-child{border-bottom:0} .ds-sk-row span{display:block;height:12px;border-radius:4px;background:rgb(var(--track)) linear-gradient(90deg,transparent,rgb(var(--surface) / 0.55),transparent);background-size:200% 100%;animation:ds-shimmer 1.4s ease-in-out infinite} @keyframes ds-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}} @media (prefers-reduced-motion:reduce){.ds-sk-row span{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lab Results Sheet",
+    "overview": "**Creative North Star: \"The Lab Results Sheet\"**\n\nLIRES reads like a clinical results report. Each applicant score is a measured value drawn on a 0 to 100 track against a reference range, the way a blood panel sets a reading against its normal range. Most values sit quietly in range and get no colour at all. Only an outlier gets a flag: H above the range, L below it, a critical mark when something needs attention. The work of the screen is to make the outlier obvious and keep everything else calm.\n\nThe page is a clean white sheet on a cool tinted ground in light mode and graphite sheets on a near-black ground in dark mode. A steel-blue letterhead runs down the left as the sidebar, carrying the LIRES mark and navigation like the header of a printed report. Text is set in steel blue-grey roles in Public Sans with tabular figures, so numbers line up down every column. Structure comes from thin rules and bordered sheets; there are no decorative shadows, gradients or tinted card stacks. Density is moderate: generous 44px rows, one primary table or chart per page, and details one step away in a right-side panel.\n\nLight and dark are equal citizens. Both are defined in full in `frontend/src/theme/tokens.css` (light on `:root`, dark on `.dark`), the theme follows the system setting by default, and a three-way switch (Light, Dark, System) in the sidebar footer overrides it and is remembered. The app is built for desktop and laptop windows only for now.",
+    "keyCharacteristics": [
+      "Steel-blue letterhead sidebar; white or graphite sheets with 1px rules on a tinted ground.",
+      "One deep lab-blue accent; amber and red appear only as flags.",
+      "Public Sans throughout, tabular lining figures for every number.",
+      "The reference-range bar is the signature and appears wherever a score appears.",
+      "Flat surfaces; the only shadow belongs to things that float over the page.",
+      "Every list loads as a skeleton of its own shape; details open in a right-side panel."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Lab Blue is the only accent. It marks the action, the focus, the selection and the high outlier. Nothing else in the work area takes Lab Blue, except series 1 in comparison charts.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flags Only Rule",
+        "body": "Amber and red appear only as flags and states: L, critical, on hold, not selected, errors. A section heading, chart fill or illustration never uses them. Green is reserved for positive outcomes.",
+        "section": "colors"
+      },
+      {
+        "name": "The In-Range Is Quiet Rule",
+        "body": "A value inside its reference range is drawn in Ink with no flag and no tint. Colour is spent only on what is out of range.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every number that can be compared (scores, counts, money, dates in columns, page counts) carries the `num` utility: `font-variant-numeric: tabular-nums lining-nums`. Right-aligned numeric table columns get it automatically.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Column headers, group titles and labels are sentence case at 12 to 13px in Steel Muted. No uppercase tracked labels; the wordmark is the single tracked exception.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Sheet Per Page Rule",
+        "body": "Each page leads with one primary table or chart. A second dataset goes into a tab, a panel or a \"Show as table\" view, not a second competing sheet.",
+        "section": "layout"
+      },
+      {
+        "name": "The Desktop Window Rule",
+        "body": "Design for 1180px and wider first. Narrower windows lose columns, not structure.",
+        "section": "layout"
+      },
+      {
+        "name": "The Paper Lies Flat Rule",
+        "body": "Sheets sit on the ground with a rule, not a shadow. If it does not float above the page and close, it gets no shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do draw every score with the reference-range bar, in a column of fixed width so positions compare down the list.",
+      "Do use threshold mode, with the job's pass mark as the reference, for every bar a candidate sees.",
+      "Do load every list, table and chart as a skeleton of its own shape, with the shimmer off under reduced motion.",
+      "Do open details in the right-side panel (480px, or 640px for documents) and keep the list behind it.",
+      "Do give every comparable number tabular lining figures (`num`).",
+      "Do use tokens (`bg-surface`, `text-ink-2`, `border-line`) so both themes follow; check every new screen in light and dark.",
+      "Do pair every chart with a \"Show as table\" view, and every series colour with a shape.",
+      "Do keep focus visible: the 2px Lab Blue outline with 2px offset."
+    ],
+    "donts": [
+      "Don't show a candidate pool ranges, the median, their rank, percentiles, other applicants, salary comparisons or the Cost-to-Ability Ratio. Candidate bars are threshold mode only.",
+      "Don't use amber, red or green for anything except flags, states and outcomes.",
+      "Don't flag or tint a value that is inside its reference range.",
+      "Don't add a second accent colour or a second typeface.",
+      "Don't put shadows on resting sheets, or nest a sheet inside a sheet.",
+      "Don't build KPI-tile dashboards of grey cards; a page gets at most three summary figures.",
+      "Don't use uppercase tracked labels or small headings above titles; the wordmark is the only tracked text.",
+      "Don't show a spinner where a skeleton can stand in for the content; inline button progress is the only spinner.",
+      "Don't navigate away to a new page for details that fit in the side panel.",
+      "Don't design phone layouts yet; LIRES is desktop and laptop only for now."
+    ]
+  }
+}

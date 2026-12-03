@@ -1,62 +1,81 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api, errMsg } from "../api/client";
+import { keys } from "../api/keys";
+import { queryClient, useApi } from "../api/query";
 import type { Interview } from "../api/types";
 import { InterviewDialog } from "../components/InterviewDialog";
-import { PageHeader } from "../components/Shell";
-import { Empty, Icon, Loading, Segmented, useToast } from "../components/ui";
-import { fullDateTime, IV_STATUS, MODE_LABEL } from "../lib/ics";
+import { MODE_LABEL } from "../lib/ics";
+import { Button, type Column, Dialog, EmptyState, ErrorState, PageHeader, Segmented, StatusBadge, Table, Tooltip, Truncate, useToast } from "../ui";
+
+type When = "upcoming" | "past" | "all";
+type Row = Interview & { candidate_name: string; job_title: string; job_code?: string; candidate_registered?: boolean; candidate_id?: number;
+  candidate_response?: string | null };
+
+const STATUS: Record<string, { tone: string; label: string }> = {
+  scheduled: { tone: "interview", label: "Waiting for reply" }, confirmed: { tone: "hired", label: "Confirmed" },
+  reschedule_requested: { tone: "hold", label: "Asked for another time" }, completed: { tone: "evaluated", label: "Completed" },
+  cancelled: { tone: "withdrawn", label: "Cancelled" },
+};
+const OPEN = ["scheduled", "confirmed", "reschedule_requested"];
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function InterviewsPage() {
   const toast = useToast();
-  const [when, setWhen] = useState<"upcoming" | "past" | "all">("upcoming");
-  const [items, setItems] = useState<Interview[] | null>(null);
-  const [edit, setEdit] = useState<Interview | null>(null);
+  const nav = useNavigate();
+  const [filter, setFilter] = useState<When>("upcoming");
+  const q = useApi<{ items: Row[] }>(keys.interviews(filter), `/interviews?when=${filter}`);
+  const [edit, setEdit] = useState<Row | null>(null);
+  const [cancel, setCancel] = useState<Row | null>(null);
+  const [busy, setBusy] = useState("");
 
-  const load = () => api.get(`/interviews?when=${when}`).then((r) => setItems(r.data.items));
-  useEffect(() => { setItems(null); load(); }, [when]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function act(iv: Interview, action: "cancel" | "complete" | "confirm") {
-    if (action === "cancel" && !confirm(`Cancel the interview with ${iv.candidate_name}? They'll be notified.`)) return;
-    try { await api.post(`/interviews/${iv.interview_id}/${action}`); toast(`Interview ${action === "cancel" ? "cancelled" : action === "confirm" ? "confirmed" : "marked completed"}`); load(); }
-    catch (e) { toast(errMsg(e), "err"); }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["interviews"] });
+  async function act(iv: Row, action: "cancel" | "complete" | "confirm") {
+    setBusy(`${action}${iv.interview_id}`);
+    try {
+      await api.post(`/interviews/${iv.interview_id}/${action}`);
+      toast(action === "cancel" ? "Interview cancelled. The candidate has been told." : action === "confirm" ? "Marked as confirmed" : "Marked as completed");
+      setCancel(null); refresh();
+    } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
   }
 
+  const columns: Column<Row>[] = [
+    { id: "when", header: "When", cell: (iv) => <span className="num whitespace-nowrap">{when(iv.scheduled_at)}</span> },
+    { id: "cand", header: "Candidate", cell: (iv) => (
+      <div className="min-w-0 py-1.5"><Truncate text={iv.candidate_name} className="font-medium" max="220px" />
+        <span className="block text-sm text-ink-3">{MODE_LABEL[iv.mode]} · {iv.duration_min} min{iv.candidate_registered === false ? " · invited by email" : ""}</span></div>) },
+    { id: "job", header: "Job", hideBelow: 1024, cell: (iv) => <Truncate text={iv.job_title} max="220px" /> },
+    { id: "status", header: "Status", cell: (iv) => {
+      const s = STATUS[iv.status] ?? { tone: "evaluated", label: iv.status };
+      const badge = <StatusBadge status={s.tone} label={s.label} />;
+      return iv.status === "reschedule_requested" && iv.candidate_response ? <Tooltip content={`“${iv.candidate_response}”`}>{badge}</Tooltip> : badge;
+    } },
+    { id: "act", header: <span className="sr-only">Actions</span>, align: "right", cell: (iv) => OPEN.includes(iv.status) ? (
+      <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="ghost" onClick={() => setEdit(iv)}>Reschedule</Button>
+        {iv.candidate_registered === false && iv.status !== "confirmed" &&
+          <Button size="sm" variant="ghost" busy={busy === `confirm${iv.interview_id}`} onClick={() => act(iv, "confirm")}>Mark confirmed</Button>}
+        <Button size="sm" variant="ghost" busy={busy === `complete${iv.interview_id}`} onClick={() => act(iv, "complete")}>Completed</Button>
+        <Button size="sm" variant="ghost" className="text-critical" onClick={() => setCancel(iv)}>Cancel</Button>
+      </div>) : null },
+  ];
+
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span>Schedule interviews from the Candidate Leaderboard</span>} title="Interviews"
-        actions={<Segmented value={when} onChange={setWhen} options={[{ v: "upcoming", label: "Upcoming" }, { v: "past", label: "Past & closed" }, { v: "all", label: "All" }]} />} />
-      {!items ? <Loading /> : items.length === 0 ? <div className="card"><Empty icon="event_busy" title="No interviews here"
-        hint="Open a candidate in the leaderboard and choose “Schedule interview”." action={<Link to="/leaderboard" className="btn-primary mt-space-sm">Go to leaderboard</Link>} /></div> : (
-        <div className="flex flex-col gap-space-sm">
-          {items.map((iv) => {
-            const open = ["scheduled", "confirmed", "reschedule_requested"].includes(iv.status);
-            return (
-              <div key={iv.interview_id} className="card flex flex-col lg:flex-row lg:items-center gap-space-md">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-space-sm flex-wrap">
-                    <span className="text-headline-sm">{iv.candidate_name}</span>
-                    <span className={IV_STATUS[iv.status].chip}>{IV_STATUS[iv.status].label}</span>
-                    {!iv.candidate_registered && <span className="chip-neutral" title="Uploaded CV — no LIRES account, invited by email only">email-only</span>}
-                  </div>
-                  <p className="text-body-sm text-on-surface-variant">{iv.job_title} · {iv.job_code}</p>
-                  <p className="text-body-md mt-1">{fullDateTime(iv.scheduled_at)} · {iv.duration_min} min · {MODE_LABEL[iv.mode]}{iv.mode === "online" ? "" : iv.location ? ` · ${iv.location}` : ""}</p>
-                  {iv.interviewers && <p className="font-mono text-label-sm text-outline">With {iv.interviewers}</p>}
-                  {iv.status === "reschedule_requested" && iv.candidate_response &&
-                    <p className="mt-space-xs text-body-sm text-primary"><Icon n="chat" className="text-sm" /> Candidate: “{iv.candidate_response}”</p>}
-                </div>
-                <div className="flex gap-space-xs flex-wrap">
-                  {open && <button className="btn-outline" onClick={() => setEdit(iv)}><Icon n="edit_calendar" className="text-base" />Reschedule</button>}
-                  {open && !iv.candidate_registered && iv.status !== "confirmed" && <button className="btn-secondary" onClick={() => act(iv, "confirm")}>Mark confirmed</button>}
-                  {open && <button className="btn-secondary" onClick={() => act(iv, "complete")}><Icon n="task_alt" className="text-base" />Completed</button>}
-                  {open && <button className="btn-ghost hover:text-error" onClick={() => act(iv, "cancel")}>Cancel</button>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+    <>
+      <PageHeader title="Interviews" summary="Schedule interviews from an applicant's page or panel."
+        actions={<Segmented label="Show" value={filter} onChange={setFilter} options={[{ v: "upcoming", label: "Upcoming" }, { v: "past", label: "Past" }, { v: "all", label: "All" }]} />} />
+      {q.isError ? <ErrorState message="The interviews couldn't be loaded." onRetry={() => q.refetch()} /> : (
+        <Table columns={columns} rows={q.data?.items ?? []} rowKey={(iv) => iv.interview_id} loading={q.isPending} caption="Interviews"
+          onRowClick={(iv) => iv.candidate_id && nav(`/candidates/${iv.candidate_id}?app=${iv.application_id}`)}
+          empty={<EmptyState icon="event_busy" title={filter === "upcoming" ? "No interviews coming up" : "No interviews here"}
+            action={<Link to="/leaderboard" className="text-accent hover:underline">Go to Applicants</Link>} />} />
       )}
-      <InterviewDialog open={!!edit} onClose={() => setEdit(null)} existing={edit} candidateName={edit?.candidate_name} onDone={() => load()} />
-    </div>
+      <InterviewDialog open={!!edit} onClose={() => setEdit(null)} existing={edit} candidateName={edit?.candidate_name} onDone={refresh} />
+      <Dialog open={!!cancel} onClose={() => setCancel(null)} title={`Cancel the interview with ${cancel?.candidate_name}?`}
+        footer={<><Button onClick={() => setCancel(null)}>Keep it</Button>
+          <Button variant="danger" busy={!!cancel && busy === `cancel${cancel.interview_id}`} onClick={() => cancel && act(cancel, "cancel")}>Cancel interview</Button></>}>
+        <p>The candidate is told by email and in LIRES.</p>
+      </Dialog>
+    </>
   );
 }

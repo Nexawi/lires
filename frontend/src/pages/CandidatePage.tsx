@@ -1,157 +1,281 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { api, download, errMsg } from "../api/client";
-import type { Candidate, Skill } from "../api/types";
-import { PageHeader } from "../components/Shell";
-import { ErrorBox, Icon, Loading, ScoreText, SectionTitle, Spinner, useToast } from "../components/ui";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, errMsg } from "../api/client";
+import { keys } from "../api/keys";
+import { queryClient, useApi } from "../api/query";
+import type { Application, Candidate, Skill } from "../api/types";
+import { InterviewDialog } from "../components/InterviewDialog";
+import { CvViewer } from "../cv/CvViewer";
 import { useAuth } from "../lib/auth";
-import { bhd, cls, dateTime, EDU, EDU_LABEL, fmt, STATUS } from "../lib/format";
+import { bhd, date, dateTime, EDU, EDU_LABEL, fmt } from "../lib/format";
+import { rangeFlag } from "../lib/stats";
+import { Button, Dialog, EmptyState, ErrorState, Field, Flag, FormAlert, Icon, Input, PageHeader, PageSkeleton, Panel, Section,
+  Select, SkeletonText, StatusBadge, Tabs, useToast } from "../ui";
+import { downloadReport, PoolScore, poolOf, StageActions, useActiveInterview } from "./staff/shared";
+
+type Tab = "evaluation" | "cv" | "activity";
 
 export default function CandidatePage() {
   const { id } = useParams();
-  const { can } = useAuth();
+  const [sp, setSp] = useSearchParams();
   const toast = useToast();
-  const nav = useNavigate();
-  const [c, setC] = useState<Candidate | null>(null);
-  const [form, setForm] = useState<Record<string, any>>({});
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [newSkill, setNewSkill] = useState("");
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [tab, setTab] = useState<Tab>((sp.get("tab") as Tab) || "evaluation");
+  const [plan, setPlan] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cq = useApi<{ candidate: Candidate }>(keys.candidate(id!), `/candidates/${id}`);
+  const c = cq.data?.candidate;
+  const apps = c?.applications ?? [];
+  const aid = Number(sp.get("app")) || apps[0]?.application_id || null;
+  const aq = useApi<{ application: Application }>(keys.application(aid ?? 0), `/applications/${aid}`, {
+    enabled: !!aid, refetchInterval: (d) => (d?.application.status === "processing" ? 3000 : false) });
+  const a = aq.data?.application;
+  const iv = useActiveInterview(aid);
 
-  const load = () => api.get(`/candidates/${id}`).then((r) => {
-    const x: Candidate = r.data.candidate;
-    setC(x); setSkills(x.skills.map((s) => ({ ...s })));
-    setForm({ name: x.name, email: x.email || "", phone: x.phone || "", location: x.location || "", current_title: x.current_title || "",
-      years_experience: x.years_experience ?? "", education: x.education || "", expected_salary: x.expected_salary ?? "",
-      highest_education_level: x.parsed_data?.highest_education_level || "none" });
-  }).catch((e) => setError(errMsg(e)));
-  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (cq.isError) return <ErrorState message={errMsg(cq.error)} onRetry={() => cq.refetch()} />;
+  if (!c) return <PageSkeleton variant="detail" />;
 
-  const highlighted = useMemo(() => {
-    if (!c?.resume_text) return null;
-    const names = c.skills.map((s) => s.skill_name).filter((n) => n.length > 2).map((n) => n.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"));
-    if (!names.length) return c.resume_text;
-    const re = new RegExp(`(${names.join("|")})`, "gi");
-    return c.resume_text.split(re).map((part, i) => i % 2 ? <mark key={i} className="bg-primary-container/30 text-primary rounded px-0.5">{part}</mark> : part);
-  }, [c]);
-
-  if (error) return <div className="p-gutter"><ErrorBox msg={error} /></div>;
-  if (!c) return <Loading label="Loading parsed profile…" />;
-
-  async function save(reevaluate: boolean, verified = true) {
-    setBusy(reevaluate ? "re" : "save");
-    try {
-      await api.put(`/candidates/${id}`, { ...form, skills, verified, reevaluate });
-      toast(reevaluate ? "Profile verified — re-evaluation queued for open applications" : "Profile saved");
-      await load();
-    } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
+  const pick = (v: string) => { sp.set("app", v); setSp(sp, { replace: true }); };
+  async function report() {
+    if (!a) return;
+    setBusy(true);
+    try { await downloadReport(a); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(false); }
   }
-  async function erase() {
-    const msg = c!.registered
-      ? `Remove ${c!.name}'s applications to your company? Their LIRES account stays (it's theirs). Finalized evaluations are kept.`
-      : `Permanently erase ${c!.name}? This deletes the resume file, parsed profile, all applications and reports (PDPL right to erasure). This cannot be undone.`;
-    if (!confirm(msg)) return;
-    try { await api.delete(`/candidates/${id}`); toast(c!.registered ? "Applications removed" : "Candidate data erased"); nav("/leaderboard"); } catch (e) { toast(errMsg(e), "err"); }
-  }
-  const f = (k: string) => ({ disabled: !!c.registered, value: form[k] ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((x) => ({ ...x, [k]: e.target.value })) });
-  const pd = c.parsed_data || {};
 
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader
-        eyebrow={<><button className="hover:text-primary" onClick={() => nav(-1)}>← Back</button><span>/</span><span>Candidate</span>
-          {c.registered ? <span className="chip-indigo"><Icon n="person" className="text-xs" />Applied with own account</span>
-            : c.verified ? <span className="chip-emerald"><Icon n="verified" className="text-xs" />HR verified</span> : <span className="chip-amber">Awaiting HR verification</span>}</>}
-        title={c.registered ? c.name : `${c.name} — Check the profile`}
+    <>
+      <Link to="/leaderboard" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-accent"><Icon n="arrow_back" className="text-[16px]" />Applicants</Link>
+      <PageHeader title={c.name}
+        summary={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {a && <StatusBadge status={a.status} />}
+          <span>{[c.current_title, a?.job_title && `applied for ${a.job_title}`, a && date(a.submitted_at)].filter(Boolean).join(" · ")}</span>
+        </span>}
         actions={<>
-          <button className="btn-secondary" onClick={() => download(`/candidates/${id}/resume`, c.resume_filename || "resume")}><Icon n="attach_file" />{c.resume_filename}</button>
-          {can("manager") && <button className="btn-outline hover:text-error" onClick={erase}><Icon n="delete_forever" />{c.registered ? "Remove our applications" : "Erase data"}</button>}
-          {!c.registered && <>
-          <button className="btn-secondary" onClick={() => save(false)} disabled={!!busy}>{busy === "save" ? <Spinner /> : <Icon n="save" />}Save & verify</button>
-          <button className="btn-primary" onClick={() => save(true)} disabled={!!busy}>{busy === "re" ? <Spinner className="text-white" /> : <Icon n="sync" />}Verify & re-evaluate</button>
-          </>}
+          {apps.length > 1 && <Select aria-label="Application" className="w-60" value={aid ?? ""} onChange={(e) => pick(e.target.value)}>
+            {apps.map((x) => <option key={x.application_id} value={x.application_id}>{x.job_title}</option>)}</Select>}
+          {a && a.suitability_score !== null && <Button variant="ghost" icon="download" busy={busy} onClick={report}>Report PDF</Button>}
+          {a && a.suitability_score !== null && a.status !== "withdrawn" &&
+            <Button variant="primary" icon="event" onClick={() => setPlan(true)}>{iv ? "Reschedule interview" : "Schedule interview"}</Button>}
         </>} />
-      {c.registered && <div className="card-tight text-body-sm text-on-surface-variant flex items-center gap-space-sm"><Icon n="info" className="text-primary" />
-        This person applied through LIRES with their own account. Their profile is read from their CV and only they can change it (by uploading a new CV). Edits below are disabled.</div>}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-        <div className="xl:col-span-5 card flex flex-col gap-space-md xl:sticky xl:top-[148px]">
-          <SectionTitle icon="article" title="CV text" sub="Skills found in the CV are highlighted." />
-          <div className="bg-surface-container-lowest rounded-lg p-space-md max-h-[64vh] overflow-y-auto">
-            <pre className="whitespace-pre-wrap font-body text-body-sm text-on-surface-variant leading-relaxed">{highlighted || "No text could be read from this file."}</pre>
-          </div>
-        </div>
+      {a && <div className="mb-6"><StageActions a={a} /></div>}
+      <Tabs label="Candidate" value={tab} onChange={(t) => { setTab(t); sp.set("tab", t); setSp(sp, { replace: true }); }}
+        tabs={[{ id: "evaluation", label: "Evaluation" }, { id: "cv", label: "CV and profile" }, { id: "activity", label: "Activity" }]} />
+      <div className="pt-6" role="tabpanel">
+        {tab === "evaluation" && (!aid ? <EmptyState icon="assignment" title="No application at your company" />
+          : !a ? <SkeletonText lines={10} /> : <Evaluation a={a} />)}
+        {tab === "cv" && <CvTab c={c} />}
+        {tab === "activity" && <Activity a={a} apps={apps} current={aid} onPick={pick} />}
+      </div>
+      {a && <InterviewDialog open={plan} onClose={() => setPlan(false)} applicationId={a.application_id} existing={iv} candidateName={c.name}
+        onDone={() => { queryClient.invalidateQueries({ queryKey: keys.interviews("all") }); aq.refetch(); }} />}
+    </>
+  );
+}
 
-        <div className="xl:col-span-7 flex flex-col gap-space-lg">
-          <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="badge" title="Structured profile" sub="Correct anything the AI misread. Your changes are recorded with your name and the time." />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
-              <L label="Full name"><input className="input" {...f("name")} /></L>
-              <L label="Current title"><input className="input" {...f("current_title")} /></L>
-              <L label="Email"><input className="input" {...f("email")} /></L>
-              <L label="Phone"><input className="input" {...f("phone")} /></L>
-              <L label="Location"><input className="input" {...f("location")} /></L>
-              <L label="Total experience (years)"><input className="input font-mono" type="number" step={0.5} {...f("years_experience")} /></L>
-              <L label="Highest education level"><select className="select" {...f("highest_education_level")}>{EDU.map((e) => <option key={e} value={e}>{EDU_LABEL[e] === "Any" ? "None detected" : EDU_LABEL[e]}</option>)}</select></L>
-              <L label="Education (detail)"><input className="input" {...f("education")} /></L>
-              <L label="Expected monthly salary (BHD) — leave blank to use the market median"><input className="input font-mono" type="number" {...f("expected_salary")} /></L>
-              <L label="Consent"><div className="h-[38px] flex items-center font-mono text-label-md">{c.consent ? <span className="text-secondary">Consent given</span> : <span className="text-error">No consent</span>}</div></L>
+function Evaluation({ a }: { a: Application }) {
+  const ev = a.evaluation;
+  if (a.status === "failed") return <FormAlert message={a.error || "This CV couldn't be read."} />;
+  if (a.suitability_score === null || !ev) return <p className="text-base text-ink-2">The AI is still reading this CV{a.stage_note ? `: ${a.stage_note}` : "."}</p>;
+  const score = poolOf(a.pool?.score);
+  const car = poolOf(a.pool?.car);
+  const carFlag = car.band ? rangeFlag(a.cost_to_ability_ratio, car.band) : null;
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-8">
+        <Section title="Result" aside={score.band ? `Shaded: middle half of ${score.n} applicants` : "Too few applicants for a range"}>
+          <div className="rounded-panel border border-line bg-surface">
+            <div className="border-b border-line px-5 py-4">
+              <div className="mb-2 flex items-baseline justify-between text-sm text-ink-2"><span>Suitability for {a.job?.title ?? a.job_title}</span>
+                {ev.tier && <span>Grade {ev.tier}</span>}</div>
+              <PoolScore value={a.suitability_score} pool={score} label="Score" size="md" />
+              {ev.recommendation?.verdict && <p className="mt-3 text-base"><span className="font-medium">{ev.recommendation.verdict}.</span> <span className="text-ink-2">{ev.recommendation.action}</span></p>}
             </div>
-          </div>
-
-          <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="psychology" tone="text-secondary" title={`Extracted skills (${skills.length})`} sub="Proficiency (0–100) reflects how much evidence the CV gives for each skill."
-              right={<div className="flex items-center gap-1"><input className="input h-8 w-48" placeholder="Add skill…" value={newSkill} onChange={(e) => setNewSkill(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && newSkill.trim()) { setSkills((s) => [...s, { skill_name: newSkill.trim(), proficiency_level: 60, source: "manual" }]); setNewSkill(""); } }} />
-                <button className="btn-icon" onClick={() => { if (newSkill.trim()) { setSkills((s) => [...s, { skill_name: newSkill.trim(), proficiency_level: 60, source: "manual" }]); setNewSkill(""); } }}><Icon n="add" className="text-base" /></button></div>} />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-space-sm">
-              {skills.map((s, i) => (
-                <div key={i} className="flex items-center gap-space-sm p-space-sm rounded-lg bg-surface-container">
-                  <span className="text-body-sm text-on-surface w-36 truncate" title={s.skill_name}>{s.skill_name}</span>
-                  <input type="range" min={0} max={100} value={s.proficiency_level} className="flex-1"
-                    onChange={(e) => setSkills((xs) => xs.map((x, k) => k === i ? { ...x, proficiency_level: Number(e.target.value), source: "manual" } : x))} />
-                  <span className={cls("font-mono text-label-md w-8 text-right", s.proficiency_level >= 80 ? "text-secondary" : s.proficiency_level >= 60 ? "text-primary" : "text-tertiary")}>{fmt(s.proficiency_level, 0)}</span>
-                  <span className={cls("chip", s.source === "manual" ? "chip-amber" : "chip-neutral")}>{s.source}</span>
-                  <button onClick={() => setSkills((xs) => xs.filter((_, k) => k !== i))}><Icon n="close" className="text-sm text-outline hover:text-error" /></button>
-                </div>
+            <ul className="divide-y divide-line">
+              {ev.criteria.map((cr) => (
+                <li key={cr.name} className="px-5 py-3">
+                  <div className="mb-1.5 flex items-baseline justify-between gap-4 text-base"><span className="font-medium">{cr.name}</span><span className="num text-sm text-ink-3">weight {cr.weight}%</span></div>
+                  <PoolScore value={cr.score} pool={poolOf(a.pool?.criteria[cr.name])} label={cr.name} />
+                  {cr.evidence && <p className="mt-1.5 text-sm text-ink-2">{cr.evidence}</p>}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
-
-          {(pd.experience?.length > 0 || pd.certifications?.length > 0) && (
-            <div className="card flex flex-col gap-space-md">
-              <SectionTitle icon="work_history" title="Experience & credentials" />
-              {(pd.experience || []).map((e: any, i: number) => (
-                <div key={i} className="p-space-sm rounded-lg bg-surface-container-low">
-                  <div className="flex justify-between"><span className="text-headline-sm">{e.title}</span><span className="font-mono text-label-sm text-outline">{e.period}</span></div>
-                  <div className="font-mono text-label-sm text-primary">{e.company}</div>
-                  <ul className="list-disc ml-5 mt-1 text-body-sm text-on-surface-variant">{(e.highlights || []).map((h: string, k: number) => <li key={k}>{h}</li>)}</ul>
-                </div>
-              ))}
-              {pd.certifications?.length > 0 && <div className="flex flex-wrap gap-1">{pd.certifications.map((x: string) => <span key={x} className="chip-indigo">{x}</span>)}</div>}
-              {pd.languages?.length > 0 && <div className="font-mono text-label-sm text-on-surface-variant">Languages: {pd.languages.join(", ")}</div>}
-            </div>
-          )}
-
-          <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="assignment" title="Applications" sub="Jobs this person has applied to at your company." />
-            {(c.applications || []).map((a) => (
-              <div key={a.application_id} className="flex items-center justify-between p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high">
-                <div><div className="text-body-md font-semibold">{a.job_title} <span className="chip-neutral ml-1">{a.job_code}</span></div>
-                  <div className="font-mono text-label-sm text-outline">{dateTime(a.submitted_at)} · rank #{a.rank ?? "—"} · {bhd(a.salary_used)}</div></div>
-                <div className="flex items-center gap-space-sm">
-                  <span className={STATUS[a.status]?.chip || "chip-neutral"}>{STATUS[a.status]?.label}</span>
-                  <ScoreText v={a.suitability_score} />
-                  {a.report_id && <button className="btn-icon" onClick={() => nav(`/reports/${a.report_id}`)} title="Report"><Icon n="description" className="text-base" /></button>}
-                </div>
-              </div>
-            ))}
+        </Section>
+      </div>
+      <div className="flex flex-col gap-8">
+        {ev.summary && <Section title="Summary"><p className="max-w-[65ch] text-base">{ev.summary}</p></Section>}
+        <Section title="Cost to ability" aside="Lower is better value">
+          <div className="rounded-panel border border-line bg-surface px-5 py-4">
+            <p className="flex items-center gap-2"><span className="num text-xl font-semibold">{fmt(a.cost_to_ability_ratio, 2)}</span>
+              <span className="text-base text-ink-2">BHD per point</span></p>
+            {carFlag && <p className="mt-1 text-sm font-medium text-ink">{carFlag === "L" ? "Better value than most of the pool" : "Costlier than most of the pool"}</p>}
+            <p className="num mt-1 text-sm text-ink-2">{bhd(a.salary_used)} ÷ {fmt(a.suitability_score)} points
+              {a.salary_source === "market" ? " · salary estimated from the market" : ""}</p>
+            <p className="num mt-1 text-sm text-ink-3">{car.band ? `Pool range ${fmt(car.band[0], 2)}–${fmt(car.band[1], 2)}, median ${fmt(car.median, 2)}` : "Too few applicants for a range"}</p>
           </div>
-        </div>
+        </Section>
+        {ev.strengths?.length > 0 && <Section title="Strengths"><ul className="flex flex-col gap-2">
+          {ev.strengths.map((s) => <li key={s.title} className="text-base"><span className="font-medium">{s.title}.</span> <span className="text-ink-2">{s.detail}</span></li>)}</ul></Section>}
+        {ev.gaps?.length > 0 && <Section title="Gaps"><ul className="flex flex-col gap-2">
+          {ev.gaps.map((g) => <li key={g.skill} className="flex gap-2 text-base">{g.impact === "high" ? <Flag kind="critical" className="mt-0.5" /> : <span className="w-[18px] shrink-0" />}
+            <span><span className="font-medium">{g.skill}.</span> <span className="text-ink-2">{g.detail}</span></span></li>)}</ul></Section>}
       </div>
     </div>
   );
 }
 
-const L = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="flex flex-col gap-1"><span className="label">{label}</span>{children}</label>;
+function CvTab({ c }: { c: Candidate }) {
+  const [edit, setEdit] = useState(false);
+  const pd = c.parsed_data || {};
+  return (
+    <div className="grid gap-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="min-h-[560px] rounded-panel border border-line bg-surface p-4">
+        {c.resume_filename ? <CvViewer source={{ kind: "candidate", id: c.candidate_id }} filename={c.resume_filename} />
+          : <EmptyState icon="description" title="No CV file on record" />}
+      </div>
+      <div className="flex flex-col gap-8">
+        <Section title="What the AI read" aside={c.registered ? "Applied with their own account" : c.verified ? "Checked by your team" : "Not checked yet"}>
+          <div className="rounded-panel border border-line bg-surface">
+            <dl className="grid grid-cols-[130px_1fr] gap-y-1.5 px-5 py-4 text-base">
+              <dt className="text-ink-3">Email</dt><dd className="break-all">{c.email || "—"}</dd>
+              <dt className="text-ink-3">Phone</dt><dd>{c.phone || "—"}</dd>
+              <dt className="text-ink-3">Location</dt><dd>{c.location || "—"}</dd>
+              <dt className="text-ink-3">Experience</dt><dd className="num">{fmt(c.years_experience)} years</dd>
+              <dt className="text-ink-3">Education</dt><dd>{c.education || EDU_LABEL[pd.highest_education_level || "none"]}</dd>
+              <dt className="text-ink-3">Expected salary</dt><dd className="num">{bhd(c.expected_salary)}</dd>
+            </dl>
+            <div className="flex flex-wrap gap-1.5 border-t border-line px-5 py-3">
+              {c.skills.map((s) => <span key={s.skill_name} className="rounded-[4px] bg-surface-2 px-2 py-0.5 text-sm">{s.skill_name} <span className="num text-ink-3">{fmt(s.proficiency_level, 0)}</span></span>)}
+            </div>
+          </div>
+          {c.registered ? <p className="mt-3 text-sm text-ink-3">Only the candidate can change this profile, by uploading a new CV.</p>
+            : <Button className="mt-3" icon="fact_check" onClick={() => setEdit(true)}>Check and correct</Button>}
+        </Section>
+        <EraseSection c={c} />
+      </div>
+      {!c.registered && <ProfileEditor c={c} open={edit} onClose={() => setEdit(false)} />}
+    </div>
+  );
+}
+
+function ProfileEditor({ c, open, onClose }: { c: Candidate; open: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState<Record<string, string | number>>({});
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [newSkill, setNewSkill] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setSkills(c.skills.map((s) => ({ ...s })));
+    setForm({ name: c.name, email: c.email || "", phone: c.phone || "", location: c.location || "", current_title: c.current_title || "",
+      years_experience: c.years_experience ?? "", education: c.education || "", expected_salary: c.expected_salary ?? "",
+      highest_education_level: c.parsed_data?.highest_education_level || "none" });
+    setError("");
+  }, [open, c]);
+  async function save(reevaluate: boolean) {
+    setBusy(reevaluate ? "re" : "save"); setError("");
+    try {
+      await api.put(`/candidates/${c.candidate_id}`, { ...form, skills, verified: true, reevaluate });
+      toast(reevaluate ? "Profile checked. Open applications are being re-scored." : "Profile saved");
+      await queryClient.invalidateQueries({ queryKey: keys.candidate(c.candidate_id) });
+      if (reevaluate) queryClient.invalidateQueries({ queryKey: ["applicants"] });
+      onClose();
+    } catch (e) { setError(errMsg(e)); } finally { setBusy(""); }
+  }
+  const f = (k: string, label: string, type = "text") => (
+    <Field label={label}>{(id) => <Input id={id} type={type} value={form[k] ?? ""} onChange={(e) => setForm((x) => ({ ...x, [k]: e.target.value }))} />}</Field>);
+  const add = () => { if (newSkill.trim()) { setSkills((s) => [...s, { skill_name: newSkill.trim(), proficiency_level: 60, source: "manual" }]); setNewSkill(""); } };
+  return (
+    <Panel open={open} onClose={onClose} width={640} title="Check and correct the profile"
+      footer={<><Button onClick={() => save(false)} busy={busy === "save"} disabled={!!busy}>Save</Button>
+        <Button variant="primary" onClick={() => save(true)} busy={busy === "re"} disabled={!!busy}>Save and re-score</Button></>}>
+      <p className="mb-5 text-base text-ink-2">Fix anything the AI misread. Changes are recorded with your name and the time.</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {f("name", "Full name")}{f("current_title", "Current title")}{f("email", "Email", "email")}{f("phone", "Phone")}
+        {f("location", "Location")}{f("years_experience", "Experience (years)", "number")}
+        <Field label="Highest education">{(id) => <Select id={id} value={form.highest_education_level ?? "none"} onChange={(e) => setForm((x) => ({ ...x, highest_education_level: e.target.value }))}>
+          {EDU.map((e) => <option key={e} value={e}>{e === "none" ? "None found" : EDU_LABEL[e]}</option>)}</Select>}</Field>
+        {f("education", "Education (detail)")}
+        <div className="sm:col-span-2"><Field label="Expected salary (BHD a month)" hint="Leave empty to use the market median">{(id, d) =>
+          <Input id={id} aria-describedby={d} type="number" value={form.expected_salary ?? ""} onChange={(e) => setForm((x) => ({ ...x, expected_salary: e.target.value }))} />}</Field></div>
+      </div>
+      <h3 className="mb-2 mt-6 text-sm font-medium text-ink-3">Skills and how strongly the CV shows them (0–100)</h3>
+      <ul className="divide-y divide-line rounded-control border border-line">
+        {skills.map((s, i) => (
+          <li key={i} className="grid grid-cols-[minmax(0,1fr)_120px_40px_32px] items-center gap-3 px-3 py-1.5">
+            <span className="truncate text-base" title={s.skill_name}>{s.skill_name}</span>
+            <input type="range" min={0} max={100} value={s.proficiency_level} aria-label={`${s.skill_name} strength`} className="accent-[rgb(var(--accent))]"
+              onChange={(e) => setSkills((xs) => xs.map((x, k) => (k === i ? { ...x, proficiency_level: Number(e.target.value), source: "manual" } : x)))} />
+            <span className="num text-right text-sm">{s.proficiency_level}</span>
+            <button type="button" aria-label={`Remove ${s.skill_name}`} className="text-ink-3 hover:text-critical" onClick={() => setSkills((xs) => xs.filter((_, k) => k !== i))}><Icon n="close" className="text-[16px]" /></button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex gap-2"><Input aria-label="New skill" placeholder="Add a skill" value={newSkill} onChange={(e) => setNewSkill(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /><Button onClick={add}>Add</Button></div>
+      {error && <div className="mt-4"><FormAlert message={error} /></div>}
+    </Panel>
+  );
+}
+
+function EraseSection({ c }: { c: Candidate }) {
+  const { can } = useAuth();
+  const toast = useToast();
+  const nav = useNavigate();
+  const [ask, setAsk] = useState(false);
+  if (!can("manager")) return null;
+  async function erase() {
+    try {
+      await api.delete(`/candidates/${c.candidate_id}`);
+      toast(c.registered ? "Applications removed" : "Candidate data erased");
+      queryClient.invalidateQueries({ queryKey: ["applicants"] }); nav("/leaderboard");
+    } catch (e) { toast(errMsg(e), "err"); }
+  }
+  return (
+    <Section title={c.registered ? "Remove from your company" : "Erase this candidate"}>
+      <p className="text-base text-ink-2">{c.registered ? "Removes their applications to your company. Their LIRES account stays, because it is theirs. Finalized evaluations are kept."
+        : "Deletes the CV file, the profile and every application and report (right to erasure). This can't be undone."}</p>
+      <Button variant="danger" className="mt-3" onClick={() => setAsk(true)}>{c.registered ? "Remove our applications…" : "Erase data…"}</Button>
+      <Dialog open={ask} onClose={() => setAsk(false)} title={c.registered ? `Remove ${c.name}'s applications?` : `Erase ${c.name}?`}
+        footer={<><Button onClick={() => setAsk(false)}>Cancel</Button><Button variant="danger" onClick={erase}>{c.registered ? "Remove" : "Erase permanently"}</Button></>}>
+        <p>{c.registered ? "Their account stays. Finalized evaluations are kept." : "This deletes everything about this person at your company and can't be undone."}</p>
+      </Dialog>
+    </Section>
+  );
+}
+
+function Activity({ a, apps, current, onPick }: { a?: Application; apps: Application[]; current: number | null; onPick: (v: string) => void }) {
+  return (
+    <div className="grid gap-10 lg:grid-cols-2">
+      <Section title="Stage history" aside={a?.job_title}>
+        {!a ? <SkeletonText lines={4} /> : !a.events?.length ? <p className="text-base text-ink-2">No changes recorded yet.</p> : (
+          <ol className="relative ml-1.5 border-l border-line">
+            {[...a.events].reverse().map((e, i) => (
+              <li key={i} className="relative pb-4 pl-5 last:pb-0">
+                <span className="absolute -left-[5px] top-1.5 h-[9px] w-[9px] rounded-full border-2 border-surface bg-ink-3" />
+                <span className="block text-base">{e.label}</span>
+                <span className="num block text-sm text-ink-3">{dateTime(e.at)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Section>
+      <Section title="Applications at your company">
+        <ul className="divide-y divide-line rounded-panel border border-line bg-surface">
+          {apps.map((x) => (
+            <li key={x.application_id}>
+              <button type="button" onClick={() => onPick(String(x.application_id))} aria-current={x.application_id === current || undefined}
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto_56px] items-center gap-4 px-5 py-3 text-left hover:bg-surface-2 aria-[current]:bg-accent-soft">
+                <span className="min-w-0"><span className="block truncate font-medium">{x.job_title}</span>
+                  <span className="num block text-sm text-ink-3">{date(x.submitted_at)}</span></span>
+                <StatusBadge status={x.status} />
+                <span className="num text-right">{fmt(x.suitability_score)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
+  );
+}

@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import statistics
 
+from sqlalchemy.orm import joinedload, selectinload
+
 from ..models import Application, JobPosting
 from .benchmark import SKILL_MARKET
+from .loading import application_row_options
 from .skills_catalog import canonicalize
 
 BUCKETS = [(0, 40, "0-40"), (40, 60, "41-60"), (60, 75, "61-75"), (75, 90, "76-90"), (90, 100, "91-100")]
@@ -41,10 +44,42 @@ def _upcoming(company_id: int, n: int = 5) -> list[dict]:
     from ..models import ACTIVE_INTERVIEW, Interview, iso, utcnow
     q = (Interview.query.join(Application).join(JobPosting)
          .filter(JobPosting.company_id == company_id, Interview.status.in_(ACTIVE_INTERVIEW),
-                 Interview.scheduled_at >= utcnow()).order_by(Interview.scheduled_at.asc()).limit(n))
+                 Interview.scheduled_at >= utcnow()).order_by(Interview.scheduled_at.asc())
+         .options(joinedload(Interview.application).joinedload(Application.candidate),
+                  joinedload(Interview.application).joinedload(Application.job)).limit(n))
     return [{"interview_id": i.interview_id, "scheduled_at": iso(i.scheduled_at), "status": i.status,
              "candidate_name": i.application.candidate.name, "job_title": i.application.job.title,
              "application_id": i.application_id, "candidate_id": i.application.candidate_id} for i in q]
+
+
+def _overview(all_jobs, company_id: int, weekly: list[dict]) -> dict:
+    """The recruiter Overview: three figures and the oldest applications still waiting for a review."""
+    from datetime import timedelta
+    from ..models import ACTIVE_INTERVIEW, Interview, iso, utcnow
+    from .pool import pool_scores, pool_stats, range_counts
+    now = utcnow()
+    soon = (Interview.query.join(Application).join(JobPosting)
+            .filter(JobPosting.company_id == company_id, Interview.status.in_(ACTIVE_INTERVIEW),
+                    Interview.scheduled_at >= now, Interview.scheduled_at < now + timedelta(days=7)).count())
+    above, waiting = 0, []
+    for j in all_jobs:
+        scores = pool_scores(j.applications)
+        stats = pool_stats(scores)
+        above += range_counts(scores, stats)[1]
+        band = [stats["p25"], stats["p75"]] if stats else None
+        for a in j.applications:
+            if a.status == "evaluated":
+                waiting.append((a, j, band, stats["median"] if stats else None))
+    waiting.sort(key=lambda t: t[0].submitted_at)
+    return {
+        "new_this_week": weekly[-1]["count"] if weekly else 0,
+        "interviews_next_7d": soon,
+        "above_range": above,
+        "needs_attention": [{"application_id": a.application_id, "candidate_id": a.candidate_id,
+                             "candidate_name": a.candidate.name if a.candidate else "—", "job_id": j.job_id,
+                             "job_title": j.title, "score": a.suitability_score, "band": band, "median": median,
+                             "submitted_at": iso(a.submitted_at)} for a, j, band, median in waiting[:8]],
+    }
 
 
 def candidate_dashboard(cand, bench) -> dict:
@@ -82,11 +117,13 @@ def candidate_dashboard(cand, bench) -> dict:
 
 def dashboard(job: JobPosting | None, company_id: int) -> dict:
     """Company dashboard. Every query is restricted to `company_id` (v2 tenant isolation)."""
-    company_jobs = JobPosting.query.filter(JobPosting.company_id == company_id)
-    q = Application.query.filter(Application.job_id.in_([j.job_id for j in company_jobs]))
+    # every company job with its applications, in one round of queries (each lazy load is a Supabase round trip)
+    all_jobs = (JobPosting.query.filter(JobPosting.company_id == company_id)
+                .options(selectinload(JobPosting.applications)).order_by(JobPosting.created_at.desc()).all())
+    q = Application.query.filter(Application.job_id.in_([j.job_id for j in all_jobs]))
     if job is not None:
         q = q.filter(Application.job_id == job.job_id)
-    apps = q.all()
+    apps = q.options(*application_row_options()).all()
     scored = [a for a in apps if a.suitability_score is not None]
     scores = [a.suitability_score for a in scored]
     threshold = job.threshold if job else 75.0
@@ -125,7 +162,7 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
     funnel = [{"stage": s, "hint": h, "count": c, "pct": round(100 * c / n, 1)} for s, h, c in funnel_counts]
 
     # skills heatmap vs market
-    jobs = [job] if job else company_jobs.all()
+    jobs = [job] if job else all_jobs
     weight_by_skill: dict[str, float] = {}
     for j in jobs:
         for c in j.criteria_json or []:
@@ -169,7 +206,7 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
     top = sorted(scored, key=lambda a: (-(a.suitability_score or 0), a.cost_to_ability_ratio or 1e9))[:5]
 
     by_job = []
-    for j in company_jobs.order_by(JobPosting.created_at.desc()).all():
+    for j in all_jobs:
         s = [a.suitability_score for a in j.applications if a.suitability_score is not None]
         by_job.append({"job_id": j.job_id, "code": j.code, "title": j.title, "applicants": len(j.applications),
                        "avg_score": round(statistics.mean(s), 1) if s else None,
@@ -177,7 +214,9 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
                        "recommended": sum(1 for x in s if x >= (j.threshold or 75))})
 
     kpis["platform_applicants"] = sum(1 for a in apps if a.source == "platform")
+    weekly = _weekly(apps)
     return {"job": job.to_dict() if job else None, "kpis": kpis,
-            "applicants_per_week": _weekly(apps), "upcoming_interviews": _upcoming(company_id), "distribution": distribution,
+            "overview": _overview(all_jobs, company_id, weekly) if job is None else None,
+            "applicants_per_week": weekly, "upcoming_interviews": _upcoming(company_id), "distribution": distribution,
             "funnel": funnel, "skills_heatmap": heat, "advisory": advisory, "scatter": scatter,
             "top_candidates": [a.to_dict(with_eval=False) for a in top], "by_job": by_job}

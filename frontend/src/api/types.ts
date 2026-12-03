@@ -37,7 +37,7 @@ export interface CandidateApplication {
   cv_version?: number | null; score: number | null; tier?: string | null; timeline: TimelineEvent[];
   interviews: Interview[]; active_interview?: Interview | null; withdrawn: boolean; can_withdraw: boolean;
   can_reapply: boolean;
-  job: { job_id: number; title: string; code: string; location?: string; employment_type?: string;
+  job: { job_id: number; title: string; code: string; location?: string; employment_type?: string; threshold?: number;
     company_name?: string; description?: string; requirements?: string };
   criteria?: { name: string; weight: number; score: number; evidence?: string }[];
   strengths?: { title: string; detail: string }[];
@@ -78,7 +78,8 @@ export interface Job {
   status: "draft" | "open" | "closed"; rubric_locked: boolean; created_by_name?: string; created_at: string;
   company_id?: number; company_name?: string;
   applicant_count?: number; evaluated_count?: number; recommended_count?: number; avg_score?: number | null;
-  top_score?: number | null;
+  top_score?: number | null; updated_at?: string;
+  pool?: { n: number; p25: number; median: number; p75: number } | null; in_range_count?: number; above_range_count?: number;
 }
 
 export interface Skill { skill_id?: number; skill_name: string; proficiency_level: number; years?: number | null; source?: string; }
@@ -122,6 +123,9 @@ export interface Application {
   tracking_code: string; uploaded_by_name?: string; submitted_at: string; evaluated_at?: string;
   has_report: boolean; report_id?: number | null; evaluation?: Evaluation; candidate?: Candidate;
   job?: Job; benchmark?: Benchmark; cv_version?: number | null; company_id?: number;
+  /** Detail view only: the job's pools (score, per criterion, CAR) for reference ranges, and the stage history. */
+  pool?: JobPool;
+  events?: { status: string; label: string; at: string }[];
 }
 
 export interface ReportDoc {
@@ -133,4 +137,18 @@ export interface ReportDoc {
     interview_questions: Evaluation["interview_questions"]; skills: Skill[]; benchmark: Benchmark;
     audit: Record<string, any>; disclaimer: string;
   };
+}
+
+/** A job's applicant pool as the charts use it (scored, not withdrawn). */
+export interface JobPool {
+  job_id: number; score: number[]; criteria: Record<string, number[]>; car: number[];
+  points: { id: number; score: number; salary: number | null; car: number | null }[];
+}
+
+/** GET /api/compare?ids= */
+export interface CompareResponse {
+  items: (Application & { benchmark: Benchmark })[];
+  insights: { best_score: { application_id: number; name: string; score: number };
+    best_value: { application_id: number; name: string; car: number } | null; same_job: boolean };
+  pool: JobPool;
 }

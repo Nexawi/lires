@@ -1,66 +1,62 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, download } from "../api/client";
-import { PageHeader } from "../components/Shell";
-import { Avatar, Empty, Icon, Loading, Segmented } from "../components/ui";
+import { download } from "../api/client";
+import { keys } from "../api/keys";
+import { useApi } from "../api/query";
 import { useBatch } from "../lib/batch";
-import { carTone, cls, dateTime, fmt, scoreTone, STATUS } from "../lib/format";
+import { date, fmt } from "../lib/format";
+import { type Column, EmptyState, ErrorState, Icon, IconButton, Input, PageHeader, Select, StatusBadge, Table, Truncate } from "../ui";
 
-interface Row { report_id: number; application_id: number; candidate_name: string; candidate_initials: string; current_title: string; job_title: string;
-  job_code: string; suitability_score: number; rank: number; cost_to_ability_ratio: number; verdict: string; tier: string; finalized: boolean;
-  status: string; generated_at: string; content_hash: string }
+interface Row { report_id: number; application_id: number; candidate_name: string; current_title: string; job_title: string; job_code: string;
+  suitability_score: number; cost_to_ability_ratio: number; verdict: string; tier: string; finalized: boolean; status: string; generated_at: string }
 
 export default function ReportsPage() {
-  const { job } = useBatch();
+  const { jobs, job } = useBatch();
   const nav = useNavigate();
-  const [scope, setScope] = useState<"batch" | "all">("batch");
+  const [jobId, setJobId] = useState<string>("");
   const [q, setQ] = useState("");
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [qDeb, setQDeb] = useState("");
+  useEffect(() => { if (!jobId && job) setJobId(String(job.job_id)); }, [job?.job_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(() => setQDeb(q), 250); return () => clearTimeout(t); }, [q]);
+  const p = new URLSearchParams();
+  if (jobId && jobId !== "all") p.set("job_id", jobId);
+  if (qDeb) p.set("q", qDeb);
+  const list = useApi<{ items: Row[] }>(keys.reports(p.toString()), `/reports?${p}`, { enabled: !!jobId || !job });
+  const rows = list.data?.items ?? [];
 
-  useEffect(() => {
-    const p = new URLSearchParams();
-    if (scope === "batch" && job) p.set("job_id", String(job.job_id));
-    if (q) p.set("q", q);
-    const t = setTimeout(() => api.get(`/reports?${p}`).then((r) => setRows(r.data.items)), 150);
-    return () => clearTimeout(t);
-  }, [job, scope, q]);
+  const oneJob = !!jobId && jobId !== "all";
+  const columns: Column<Row>[] = [
+    { id: "cand", header: "Candidate", cell: (r) => (
+      <div className="min-w-0 py-1.5"><Truncate text={r.candidate_name} className="font-medium" max="240px" />
+        <Truncate text={r.current_title || "—"} className="text-sm text-ink-3" max="240px" /></div>) },
+    ...(oneJob ? [] : [{ id: "job", header: "Job", hideBelow: 1024, cell: (r: Row) => <Truncate text={r.job_title} max="220px" /> }]),
+    { id: "score", header: "Score", align: "right", cell: (r) => fmt(r.suitability_score) },
+    { id: "verdict", header: "Recommendation", hideBelow: 1280, cell: (r) => <span className="whitespace-nowrap">{r.verdict || "—"}</span> },
+    { id: "state", header: "Report", cell: (r) => r.finalized ? <StatusBadge status="hired" label="Final" /> : <StatusBadge status="evaluated" label="Draft" /> },
+    { id: "date", header: "Generated", align: "right", hideBelow: 1024, cell: (r) => date(r.generated_at) },
+    { id: "dl", header: <span className="sr-only">Download</span>, align: "right", cell: (r) => (
+      <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+        <IconButton icon="picture_as_pdf" label={`PDF report for ${r.candidate_name}`} onClick={() => download(`/reports/${r.report_id}/pdf`, "report.pdf")} />
+        <IconButton icon="table_view" label={`CSV for ${r.candidate_name}`} onClick={() => download(`/reports/${r.report_id}/csv`, "report.csv")} />
+      </div>) },
+  ];
 
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">Evaluation reports · PDF and CSV export</span>}
-        title="Evaluation Reports"
-        chips={rows && <><span className="pill bg-surface-container-highest">{rows.length} reports</span>
-          <span className="pill bg-secondary-container/20 text-secondary">{rows.filter((r) => r.finalized).length} finalized</span></>}
-        actions={<div className="flex items-center gap-space-sm">
-          <Segmented value={scope} onChange={setScope} options={[{ v: "batch", label: "Active batch" }, { v: "all", label: "All jobs" }]} />
-          <div className="flex items-center h-9 px-space-sm rounded-lg bg-surface-container-high gap-1.5 w-56"><Icon n="search" className="text-outline text-base" />
-            <input className="bg-transparent outline-none text-body-sm w-full" placeholder="Candidate name…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        </div>} />
-
-      <div className="bg-surface-container rounded-xl overflow-hidden">
-        {!rows ? <Loading /> : rows.length === 0 ? <Empty icon="description" title="No reports yet" hint="Reports are generated automatically when a resume finishes evaluation." /> : (
-          <div className="overflow-x-auto"><table className="w-full">
-            <thead><tr className="bg-surface-container-lowest">{["Report", "Candidate", "Requisition", "Suitability", "Cost/Ability", "Verdict", "Stage", "Generated", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-            <tbody className="text-body-sm">
-              {rows.map((r) => (
-                <tr key={r.report_id} className="hover:bg-[#1E293B]/50 cursor-pointer h-[52px]" onClick={() => nav(`/reports/${r.report_id}`)}>
-                  <td className="td text-label-md">{r.finalized ? <span className="text-secondary inline-flex items-center gap-1"><Icon n="lock" className="text-sm" />Final</span> : <span className="text-on-surface-variant">Draft</span>}</td>
-                  <td className="td"><div className="flex items-center gap-space-sm"><Avatar text={r.candidate_initials} size="w-8 h-8" tone="bg-surface-variant text-on-surface" />
-                    <div><div className="font-semibold text-on-surface">{r.candidate_name}</div><div className="text-on-surface-variant">{r.current_title}</div></div></div></td>
-                  <td className="td"><div className="text-on-surface">{r.job_title}</div><div className="font-mono text-label-sm text-outline">{r.job_code} · rank #{r.rank}</div></td>
-                  <td className={cls("td font-mono text-label-lg font-bold", scoreTone(r.suitability_score).text)}>{fmt(r.suitability_score)} <span className="text-label-sm text-outline">Tier {r.tier}</span></td>
-                  <td className={cls("td font-mono text-label-md", carTone(r.cost_to_ability_ratio).text)}>{fmt(r.cost_to_ability_ratio, 2)} BHD/pt</td>
-                  <td className="td"><span className={scoreTone(r.suitability_score).chip}>{r.verdict}</span></td>
-                  <td className="td"><span className={STATUS[r.status]?.chip}>{STATUS[r.status]?.label}</span></td>
-                  <td className="td font-mono text-label-sm text-outline">{dateTime(r.generated_at)}</td>
-                  <td className="td" onClick={(e) => e.stopPropagation()}><div className="flex gap-1 justify-end">
-                    <button className="btn-icon" title="PDF" onClick={() => download(`/reports/${r.report_id}/pdf`, "report.pdf")}><Icon n="picture_as_pdf" className="text-base" /></button>
-                    <button className="btn-icon" title="CSV" onClick={() => download(`/reports/${r.report_id}/csv`, "report.csv")}><Icon n="table_view" className="text-base" /></button></div></td>
-                </tr>
-              ))}
-            </tbody></table></div>
-        )}
-      </div>
-    </div>
+    <>
+      <PageHeader title="Reports" summary={list.data ? <><span className="num">{rows.length}</span> reports · <span className="num">{rows.filter((r) => r.finalized).length}</span> final</> : "Evaluation reports, ready to export"}
+        actions={<>
+          <Select aria-label="Job" className="w-auto min-w-[16rem] max-w-[28rem]" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+            <option value="all">All jobs</option>
+            {jobs.map((j) => <option key={j.job_id} value={j.job_id}>{j.title}</option>)}
+          </Select>
+          <label className="relative w-60"><Icon n="search" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[18px] text-ink-3" />
+            <Input aria-label="Search reports" placeholder="Candidate name" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" /></label>
+        </>} />
+      {list.isError ? <ErrorState message="Reports couldn't be loaded." onRetry={() => list.refetch()} /> : (
+        <Table columns={columns} rows={rows} rowKey={(r) => r.report_id} loading={list.isPending} caption="Evaluation reports"
+          onRowClick={(r) => nav(`/reports/${r.report_id}`)}
+          empty={<EmptyState icon="description" title={qDeb ? "No reports match" : "No reports yet"} hint={qDeb ? undefined : "A report is created when a CV finishes scoring."} />} />
+      )}
+    </>
   );
 }

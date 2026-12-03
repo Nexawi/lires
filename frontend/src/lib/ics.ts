@@ -22,10 +22,10 @@ export const fullDateTime = (iso: string) => new Date(iso).toLocaleString("en-GB
   weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 
 export const MODE_LABEL = { onsite: "On-site", online: "Online", phone: "Phone" } as const;
-export const IV_STATUS: Record<string, { label: string; chip: string }> = {
-  scheduled: { label: "Awaiting confirmation", chip: "chip-amber" },
-  confirmed: { label: "Confirmed", chip: "chip-emerald" },
-  reschedule_requested: { label: "New time requested", chip: "chip-indigo" },
-  cancelled: { label: "Cancelled", chip: "chip-crimson" },
-  completed: { label: "Completed", chip: "chip-neutral" },
+export const IV_STATUS: Record<string, { label: string }> = {
+  scheduled: { label: "Awaiting confirmation" },
+  confirmed: { label: "Confirmed" },
+  reschedule_requested: { label: "New time requested" },
+  cancelled: { label: "Cancelled" },
+  completed: { label: "Completed" },
 };

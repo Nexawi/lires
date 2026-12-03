@@ -1,127 +1,109 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, errMsg } from "../api/client";
+import { keys } from "../api/keys";
+import { queryClient, useApi } from "../api/query";
 import type { Role, User } from "../api/types";
-import { PageHeader } from "../components/Shell";
-import { Avatar, ErrorBox, Icon, Kpi, Loading, Modal, Spinner, useToast } from "../components/ui";
 import { ROLE_LABEL, useAuth } from "../lib/auth";
-import { cls, dateTime, initials } from "../lib/format";
+import { dateTime } from "../lib/format";
+import { Button, type Column, EmptyState, ErrorState, Field, FormAlert, Icon, Input, PageHeader, Panel, Select, StatusBadge, Table, Truncate, useToast } from "../ui";
 
 const PERMS: [string, Role[]][] = [
-  ["Upload CVs", ["manager", "recruiter"]], ["Create and edit jobs and criteria", ["manager"]],
-  ["View scores and rankings", ["manager", "recruiter"]], ["Compare candidates", ["manager", "recruiter"]],
-  ["Generate and export reports", ["manager", "recruiter"]], ["Change hiring stage / finalize", ["manager"]],
-  ["Schedule interviews", ["manager", "recruiter"]], ["View analytics", ["manager", "recruiter"]],
-  ["Manage company users", ["admin", "manager"]], ["Approve / suspend companies", ["admin"]],
-  ["Change system settings", ["admin"]], ["See candidates' CVs", ["manager", "recruiter"]],
+  ["Add CVs", ["manager", "recruiter"]], ["Create and edit jobs and rubrics", ["manager"]],
+  ["See scores and rankings", ["manager", "recruiter"]], ["Compare candidates", ["manager", "recruiter"]],
+  ["Download reports", ["manager", "recruiter"]], ["Change the hiring stage, finalize", ["manager"]],
+  ["Schedule interviews", ["manager", "recruiter"]], ["Manage company users", ["admin", "manager"]],
+  ["Approve or suspend companies", ["admin"]], ["Change system settings", ["admin"]],
 ];
 const MATRIX: Role[] = ["admin", "manager", "recruiter"];
-const ROLE_TONE: Record<Role, string> = { admin: "chip-crimson", manager: "chip-indigo", recruiter: "chip-emerald", candidate: "chip-neutral" };
-interface CompanyOpt { company_id: number; name: string }
+type Edit = Partial<User> & { password?: string };
 
 export default function UsersPage() {
   const { user: me, can } = useAuth();
   const toast = useToast();
-  const [data, setData] = useState<{ users: User[]; counts: Record<Role, number>; active: number } | null>(null);
-  const [edit, setEdit] = useState<(Partial<User> & { password?: string }) | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [q, setQ] = useState("");
   const admin = can("admin");
   const canManage = can("admin", "manager");
-  const [companies, setCompanies] = useState<CompanyOpt[]>([]);
-
-  const load = () => api.get("/users").then((r) => setData(r.data));
-  useEffect(() => { load(); if (admin) api.get("/admin/companies").then((r) => setCompanies(r.data.items)); }, [admin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = useApi<{ users: User[]; active: number }>(keys.users(), "/users");
+  const companies = useApi<{ items: { company_id: number; name: string }[] }>(keys.admin.companies("all"), "/admin/companies", { enabled: admin });
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [perms, setPerms] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const refresh = () => queryClient.invalidateQueries({ queryKey: keys.users() });
 
   async function save() {
     if (!edit) return;
     setBusy(true); setError("");
     try {
-      if (edit.user_id) await api.put(`/users/${edit.user_id}`, edit);
-      else await api.post("/users", edit);
-      toast(edit.user_id ? "User updated" : "User created"); setEdit(null); load();
+      if (edit.user_id) await api.put(`/users/${edit.user_id}`, edit); else await api.post("/users", edit);
+      toast(edit.user_id ? "User updated" : "User added. They can sign in with the password you set."); setEdit(null); refresh();
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
   async function toggleActive(u: User) {
-    try { await api.put(`/users/${u.user_id}`, { is_active: !u.is_active }); toast(u.is_active ? `${u.name} deactivated` : `${u.name} reactivated`); load(); }
+    try { await api.put(`/users/${u.user_id}`, { is_active: !u.is_active }); toast(u.is_active ? `${u.name} can no longer sign in` : `${u.name} can sign in again`); refresh(); }
     catch (e) { toast(errMsg(e), "err"); }
   }
+  const users = (q.data?.users ?? []).filter((u) => !search || `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(search.toLowerCase()));
+  const roles: Role[] = admin ? (edit?.user_id && edit.role === "candidate" ? ["candidate"] : ["recruiter", "manager", "admin"]) : ["recruiter", "manager"];
 
-  if (!data) return <Loading />;
-  const users = data.users.filter((u) => !q || `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(q.toLowerCase()));
+  const columns: Column<User>[] = [
+    { id: "name", header: "Name", cell: (u) => (
+      <div className="min-w-0 py-1.5"><span className="flex items-center gap-2"><Truncate text={u.name} className="font-medium" max="220px" />{u.user_id === me?.user_id && <span className="text-sm text-ink-3">you</span>}</span>
+        <Truncate text={u.email} className="text-sm text-ink-3" max="260px" /></div>) },
+    { id: "role", header: "Role", cell: (u) => <span>{ROLE_LABEL[u.role]}{admin && u.company && <span className="block text-sm text-ink-3">{u.company.name}</span>}</span> },
+    { id: "title", header: "Title", hideBelow: 1280, cell: (u) => u.title || "—" },
+    { id: "login", header: "Last sign-in", hideBelow: 1024, cell: (u) => <span className="num">{dateTime(u.last_login)}</span> },
+    { id: "status", header: "Access", cell: (u) => u.is_active ? <StatusBadge status="hired" label="Active" /> : <StatusBadge status="withdrawn" label="Turned off" /> },
+    { id: "act", header: <span className="sr-only">Actions</span>, align: "right", cell: (u) => canManage ? (
+      <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="ghost" onClick={() => { setError(""); setEdit({ ...u }); }}>Edit</Button>
+        {u.user_id !== me?.user_id && <Button size="sm" variant="ghost" onClick={() => toggleActive(u)}>{u.is_active ? "Turn off" : "Turn on"}</Button>}
+      </div>) : null },
+  ];
 
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">Team & access</span>}
-        title={admin ? "Platform Users" : `Users — ${me?.company?.name || ""}`}
-        actions={canManage && <button className="btn-primary" onClick={() => { setError(""); setEdit({ role: "recruiter", is_active: true }); }}><Icon n="person_add" />Add user</button>} />
+    <>
+      <PageHeader title={admin ? "Users" : "Team"} summary={q.data ? <><span className="num">{q.data.active}</span> of <span className="num">{q.data.users.length}</span> accounts active{!admin && me?.company ? ` at ${me.company.name}` : ""}</> : undefined}
+        actions={<>
+          <label className="relative w-60"><Icon n="search" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[18px] text-ink-3" />
+            <Input aria-label="Search users" placeholder="Name, email or role" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" /></label>
+          <Button variant="ghost" onClick={() => setPerms(true)}>What each role can do</Button>
+          {canManage && <Button variant="primary" icon="person_add" onClick={() => { setError(""); setEdit({ role: "recruiter", is_active: true }); }}>Add user</Button>}
+        </>} />
+      {q.isError ? <ErrorState message="Users couldn't be loaded." onRetry={() => q.refetch()} /> : (
+        <Table columns={columns} rows={users} rowKey={(u) => u.user_id} loading={q.isPending} caption="Users" empty={<EmptyState icon="group" title="No users match" />} />
+      )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-space-md">
-        <Kpi label="Active accounts" icon="group" value={data.active} unit={`/ ${data.users.length}`} bar={(100 * data.active) / (data.users.length || 1)} />
-        {admin ? <Kpi label="Candidates" icon="person_search" tone="text-tertiary" value={data.counts.candidate || 0} />
-          : <Kpi label="Platform admins" icon="admin_panel_settings" tone="text-error" value="—" foot="Managed by the platform" />}
-        <Kpi label="HR managers" icon="manage_accounts" value={data.counts.manager} />
-        <Kpi label="HR recruiters" icon="badge" tone="text-secondary" value={data.counts.recruiter} />
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-        <div className="xl:col-span-8 bg-surface-container rounded-xl overflow-hidden">
-          <div className="p-space-md bg-surface-container-high/60 flex items-center justify-between gap-space-sm">
-            <span className="text-headline-sm">Directory</span>
-            <div className="flex items-center h-9 px-space-sm rounded-lg bg-surface-container-highest gap-1.5 w-64"><Icon n="search" className="text-outline text-base" />
-              <input className="bg-transparent outline-none text-body-sm w-full" placeholder="Search users…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          </div>
-          <table className="w-full">
-            <thead><tr className="bg-surface-container-lowest">{["User", "Role", "Department", "Last login", "Status", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-            <tbody className="text-body-sm">
-              {users.map((u) => (
-                <tr key={u.user_id} className={cls("hover:bg-[#1E293B]/50 h-[52px]", !u.is_active && "opacity-50")}>
-                  <td className="td"><div className="flex items-center gap-space-sm"><Avatar text={initials(u.name)} size="w-8 h-8" tone="bg-surface-variant text-on-surface" />
-                    <div><div className="font-semibold">{u.name}{u.user_id === me?.user_id && <span className="chip-neutral ml-2">you</span>}</div><div className="font-mono text-label-sm text-outline">{u.email}</div></div></div></td>
-                  <td className="td"><span className={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</span>{admin && u.company && <div className="font-mono text-label-sm text-outline mt-0.5">{u.company.name}</div>}</td>
-                  <td className="td text-on-surface-variant">{u.title}<div className="font-mono text-label-sm text-outline">{u.department}</div></td>
-                  <td className="td font-mono text-label-sm text-outline">{dateTime(u.last_login)}</td>
-                  <td className="td"><span className={u.is_active ? "chip-emerald" : "chip-neutral"}>{u.is_active ? "active" : "deactivated"}</span></td>
-                  <td className="td">{canManage && <div className="flex gap-1 justify-end">
-                    <button className="btn-icon" title="Edit" onClick={() => { setError(""); setEdit({ ...u }); }}><Icon n="edit" className="text-base" /></button>
-                    {u.user_id !== me?.user_id && <button className="btn-icon" title={u.is_active ? "Deactivate" : "Reactivate"} onClick={() => toggleActive(u)}>
-                      <Icon n={u.is_active ? "person_off" : "person_check"} className="text-base" /></button>}</div>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="xl:col-span-4 card flex flex-col gap-space-sm">
-          <span className="text-headline-sm">Permission matrix</span>
-          <p className="text-body-sm text-on-surface-variant">What each role can do. Permissions are checked by the server on every action.</p>
-          <table className="w-full text-body-sm mt-1">
-            <thead><tr><th className="th px-1">Capability</th>{MATRIX.map((r) => <th key={r} className="th px-1 text-center">{r.slice(0, 5)}</th>)}</tr></thead>
-            <tbody>{PERMS.map(([p, rs]) => (
-              <tr key={p} className="border-t border-white/5"><td className="py-1.5 pr-2 text-on-surface-variant">{p}</td>
-                {MATRIX.map((r) => <td key={r} className="text-center">{rs.includes(r) ? <Icon n="check" className="text-secondary text-base" /> : <Icon n="remove" className="text-outline-variant text-base" />}</td>)}</tr>))}</tbody>
-          </table>
-        </div>
-      </div>
-
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.user_id ? `Edit ${edit.name}` : "Invite user"}
-        footer={<><button className="btn-outline" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" onClick={save} disabled={busy}>{busy ? <Spinner className="text-white" /> : <Icon n="save" />}Save</button></>}>
-        {edit && <div className="flex flex-col gap-space-md">
-          <F l="Full name"><input className="input" value={edit.name || ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></F>
-          <F l="Email"><input className="input" disabled={!!edit.user_id} value={edit.email || ""} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></F>
-          <div className="grid grid-cols-2 gap-space-md">
-            <F l="Role"><select className="select" value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>
-              {((admin ? (edit.user_id && edit.role === "candidate" ? ["candidate"] : ["recruiter", "manager", "admin"]) : ["recruiter", "manager"]) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></F>
-            <F l="Title"><input className="input" value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></F>
+      <Panel open={!!edit} onClose={() => setEdit(null)} title={edit?.user_id ? `Edit ${edit.name}` : "Add a user"}
+        footer={<><Button onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" busy={busy} onClick={save}>{edit?.user_id ? "Save" : "Add user"}</Button></>}>
+        {edit && <div className="flex flex-col gap-4">
+          <Field label="Full name">{(id) => <Input id={id} value={edit.name || ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />}</Field>
+          <Field label="Email">{(id) => <Input id={id} type="email" disabled={!!edit.user_id} value={edit.email || ""} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />}</Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Role">{(id) => <Select id={id} value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>
+              {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select>}</Field>
+            <Field label="Title">{(id) => <Input id={id} value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />}</Field>
           </div>
           {admin && !edit.user_id && (edit.role === "manager" || edit.role === "recruiter") && (
-            <F l="Company"><select className="select" value={(edit as { company_id?: number }).company_id || ""} onChange={(e) => setEdit({ ...edit, company_id: Number(e.target.value) } as typeof edit)}>
-              <option value="">Choose a company…</option>{companies.map((c) => <option key={c.company_id} value={c.company_id}>{c.name}</option>)}</select></F>)}
-          <F l="Department"><input className="input" value={edit.department || ""} onChange={(e) => setEdit({ ...edit, department: e.target.value })} /></F>
-          <F l={edit.user_id ? "Reset password (optional)" : "Initial password (min 8)"}><input className="input" type="password" value={edit.password || ""} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></F>
-          {error && <ErrorBox msg={error} />}
+            <Field label="Company">{(id) => <Select id={id} value={edit.company_id || ""} onChange={(e) => setEdit({ ...edit, company_id: Number(e.target.value) })}>
+              <option value="">Choose a company…</option>{(companies.data?.items ?? []).map((c) => <option key={c.company_id} value={c.company_id}>{c.name}</option>)}</Select>}</Field>)}
+          <Field label="Department">{(id) => <Input id={id} value={edit.department || ""} onChange={(e) => setEdit({ ...edit, department: e.target.value })} />}</Field>
+          <Field label={edit.user_id ? "New password (optional)" : "First password"} hint="At least 8 characters. Share it with them privately.">{(id, d) =>
+            <Input id={id} aria-describedby={d} type="password" autoComplete="new-password" value={edit.password || ""} onChange={(e) => setEdit({ ...edit, password: e.target.value })} />}</Field>
+          {error && <FormAlert message={error} />}
         </div>}
-      </Modal>
-    </div>
+      </Panel>
+
+      <Panel open={perms} onClose={() => setPerms(false)} title="What each role can do">
+        <p className="mb-4 text-base text-ink-2">The server checks these on every action.</p>
+        <table className="w-full text-base">
+          <thead><tr className="border-b border-line"><th scope="col" className="h-9 text-left text-xs font-medium text-ink-3">Action</th>
+            {MATRIX.map((r) => <th key={r} scope="col" className="h-9 w-20 text-center text-xs font-medium text-ink-3">{ROLE_LABEL[r]}</th>)}</tr></thead>
+          <tbody>{PERMS.map(([p, rs]) => (
+            <tr key={p} className="border-b border-line last:border-0"><td className="py-2 pr-2">{p}</td>
+              {MATRIX.map((r) => <td key={r} className="text-center">{rs.includes(r) ? <Icon n="check" label="Yes" className="text-[18px] text-positive" /> : <span className="text-ink-3" aria-label="No">–</span>}</td>)}</tr>))}</tbody>
+        </table>
+      </Panel>
+    </>
   );
 }
-const F = ({ l, children }: { l: string; children: React.ReactNode }) => <label className="flex flex-col gap-1"><span className="label">{l}</span>{children}</label>;

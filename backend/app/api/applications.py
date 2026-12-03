@@ -2,20 +2,24 @@
 (FR-01, FR-02, FR-04..FR-07, FR-12; UC-01, UC-03, UC-04, UC-08)."""
 from pathlib import Path
 
-from flask import Blueprint, Response, current_app, jsonify, request, send_file
+from flask import Blueprint, Response, current_app, jsonify, request
 from flask_jwt_extended import current_user
+from sqlalchemy.orm import joinedload
 
 from ..extensions import db
 from ..models import APPLICATION_STATUSES, Application, Candidate, JobPosting, SkillProfile, cut
 from ..services.audit import audit
 from ..services.events import record_event
-from ..services.benchmark import multi_level
+from ..services.benchmark import multi_level, warm_benchmark_cache
+from ..services.pool import job_pool
+from ..services.loading import application_row_options
 from ..services.pipeline import claim, claim_many, submit
 from ..services.reports import comparison_csv, download_headers, leaderboard_csv, upsert_report
 from ..services.skills_catalog import canonicalize
 from ..services.storage import delete_file, push_to_supabase, save_upload
 from ..services.text_extraction import allowed_file, sniff_ok
-from .common import MANAGERS, STAFF, company_id, err, get_scoped_or_404, qfloat, qint, roles, scope_company
+from .common import (MANAGERS, STAFF, company_id, err, get_scoped_or_404, qfloat, qint, roles, scope_company,
+                     send_cv)
 
 bp = Blueprint("applications", __name__)
 
@@ -113,7 +117,7 @@ def leaderboard():
         "recent": [Application.submitted_at.desc()],
         "name": [Candidate.name.asc()],
     }.get(sort, [Application.rank.asc()])
-    q = q.order_by(*order)
+    q = q.order_by(*order).options(*application_row_options())
     items = q.all()
     if a.get("edu"):  # education minimum filter (level order)
         from ..services.llm_engine import EDU_LEVELS
@@ -124,8 +128,13 @@ def leaderboard():
     total = len(items)
     page, per = max(1, qint("page", 1)), max(1, min(200, qint("per_page", 25)))
     page_items = items[(page - 1) * per: page * per]
+    pool = None
+    if job_id is not None:  # the whole job's pool, whatever the filters: the reference range for the score bars
+        pool = [s for (s,) in scope_company(db.session.query(Application.suitability_score), Application).filter(
+            Application.job_id == job_id, Application.suitability_score.isnot(None),
+            Application.status != "withdrawn")]
     return jsonify(items=[x.to_dict() for x in page_items], total=total, page=page, per_page=per,
-                   statuses=APPLICATION_STATUSES)
+                   statuses=APPLICATION_STATUSES, pool=pool)
 
 
 @bp.get("/applications/poll")
@@ -143,7 +152,8 @@ def poll():
 @bp.get("/applications/recent")
 @roles(*STAFF)
 def recent():
-    apps = scope_company(Application.query, Application).order_by(Application.submitted_at.desc()).limit(40).all()
+    apps = (scope_company(Application.query, Application).order_by(Application.submitted_at.desc())
+            .options(*application_row_options()).limit(40).all())
     return jsonify(items=[x.to_dict(with_eval=False) for x in apps])
 
 
@@ -156,6 +166,8 @@ def get_application(aid):
     d["job"] = app.job.to_dict(stats=True)
     if app.suitability_score is not None:
         d["benchmark"] = multi_level(app, _bench())
+    d["pool"] = job_pool(app.job)
+    d["events"] = [e.to_dict() for e in app.events]
     return jsonify(application=d)
 
 
@@ -287,7 +299,11 @@ def export_leaderboard():
 def _compare_apps():
     ids = request.args.get("ids") or ",".join(str(i) for i in (request.get_json(silent=True) or {}).get("ids", []))
     id_list = [int(i) for i in ids.split(",") if i.strip().isdigit()][:4]
-    apps = scope_company(Application.query.filter(Application.application_id.in_(id_list)), Application).all()
+    apps = (scope_company(Application.query.filter(Application.application_id.in_(id_list)), Application)
+            .options(*application_row_options(),
+                     joinedload(Application.candidate).selectinload(Candidate.applications)
+                     .joinedload(Application.job),
+                     joinedload(Application.job).selectinload(JobPosting.applications)).all())
     apps.sort(key=lambda x: id_list.index(x.application_id))
     return apps
 
@@ -299,10 +315,11 @@ def compare():
     if len(apps) < 2:
         return err("Select at least two evaluated candidates to compare")
     svc = _bench()
+    cache = warm_benchmark_cache(apps, svc)  # company and market lookups shared by all compared candidates
     out = []
     for a in apps:
         d = a.to_dict()
-        d["benchmark"] = multi_level(a, svc)
+        d["benchmark"] = multi_level(a, svc, cache)
         out.append(d)
     best = max(apps, key=lambda a: a.suitability_score)
     cheapest = min((a for a in apps if a.cost_to_ability_ratio), key=lambda a: a.cost_to_ability_ratio, default=None)
@@ -312,7 +329,7 @@ def compare():
         "best_value": {"application_id": cheapest.application_id, "name": cheapest.candidate.name,
                        "car": cheapest.cost_to_ability_ratio} if cheapest else None,
         "same_job": len({a.job_id for a in apps}) == 1,
-    })
+    }, pool=job_pool(apps[0].job))
 
 
 @bp.get("/compare/export.csv")
@@ -442,4 +459,4 @@ def download_resume(cid):
     if not c.resume_path or c.resume_path.startswith("supabase://") or not Path(c.resume_path).exists():
         return err("Resume file not available", 404)
     audit("candidate.resume_download", "candidate", cid, current_user.user_id)
-    return send_file(c.resume_path, as_attachment=True, download_name=c.resume_filename or "resume")
+    return send_cv(c.resume_path, c.resume_filename or "resume")

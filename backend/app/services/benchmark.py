@@ -130,6 +130,7 @@ class MarketBenchmarkService:
         out = {}
         existing = {b.skill_name: b for b in MarketBenchmark.query.filter(
             MarketBenchmark.job_title == job_title, MarketBenchmark.skill_name.in_(skills)).all()}
+        changed = False
         for s in skills:
             row = existing.get(s)
             if row is None or utcnow() - row.fetched_at >= self.ttl:
@@ -139,8 +140,10 @@ class MarketBenchmarkService:
                     db.session.add(row)
                 row.market_avg_score, row.prevalence = score, prev
                 row.source_api, row.fetched_at = REFERENCE_SOURCE, utcnow()
+                changed = True
             out[s] = row
-        db.session.commit()
+        if changed:  # a commit expires every loaded object, which a read-only request would then reload row by row
+            db.session.commit()
         return out
 
     # ---- class-diagram method: refreshData() ----
@@ -163,20 +166,36 @@ def _percentile(value: float, population: list[float]) -> float:
     return round(100.0 * (below + 0.5 * equal) / len(population), 1)
 
 
-def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
-    """Local / organisational / market benchmark block for one application."""
+def warm_benchmark_cache(apps: list[Application], svc: MarketBenchmarkService) -> dict:
+    """Market lookups shared by several applications (the comparison view): one role and one skill query per job
+    title instead of one per candidate. Pass the result to multi_level()."""
+    cache: dict = {}
+    skills_by_title: dict[str, set[str]] = {}
+    for a in apps:
+        skills_by_title.setdefault(a.job.title, set()).update(s.skill_name for s in a.candidate.skills)
+    for title, skills in skills_by_title.items():
+        cache[("role", title)] = svc.role_benchmark(title)
+        cache[("skills", title)] = svc.skill_benchmarks(title, sorted(skills)) if skills else {}
+    return cache
+
+
+def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | None = None) -> dict:
+    """Local / organisational / market benchmark block for one application. `cache` (optional) shares the
+    company-wide and market lookups between several calls in one request."""
+    cache = {} if cache is None else cache
     job = app.job
     score = app.suitability_score or 0
     batch = [a.suitability_score for a in job.applications if a.suitability_score is not None]
     # FR-07 organisational level = this company's own history only (v2 tenant isolation)
-    company_jobs = db.session.query(JobPosting.job_id).filter(JobPosting.company_id == job.company_id)
-    org = [s for (s,) in db.session.query(Application.suitability_score)
-           .filter(Application.suitability_score.isnot(None), Application.job_id.in_(company_jobs)).all()]
-    org_hist = [a for a in Application.query.filter(Application.suitability_score.isnot(None),
-                                                    Application.job_id.in_(company_jobs),
-                                                    Application.job_id != job.job_id).all()]
+    org_key = ("org", job.company_id)
+    if org_key not in cache:
+        company_jobs = db.session.query(JobPosting.job_id).filter(JobPosting.company_id == job.company_id)
+        cache[org_key] = db.session.query(Application.job_id, Application.suitability_score).filter(
+            Application.suitability_score.isnot(None), Application.job_id.in_(company_jobs)).all()
+    org = [s for _, s in cache[org_key]]
+    org_hist = [s for j, s in cache[org_key] if j != job.job_id]
     batch_car = [a.cost_to_ability_ratio for a in job.applications if a.cost_to_ability_ratio]
-    role = svc.role_benchmark(job.title)
+    role = cache.get(("role", job.title)) or svc.role_benchmark(job.title)
     market_car = round(role.avg_salary / MARKET_MEDIAN_SUITABILITY, 2) if role.avg_salary else None
 
     # criterion-level comparison vs batch average
@@ -191,7 +210,9 @@ def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
                           "batch_avg": round(statistics.mean(vals), 1) if vals else None})
 
     skills = [s.skill_name for s in app.candidate.skills]
-    sb = svc.skill_benchmarks(job.title, skills) if skills else {}
+    sb = cache.get(("skills", job.title))
+    if sb is None:
+        sb = svc.skill_benchmarks(job.title, skills) if skills else {}
     skill_rows = []
     for s in sorted(app.candidate.skills, key=lambda s: -(s.proficiency_level or 0))[:12]:
         m = sb.get(s.skill_name)
@@ -214,7 +235,7 @@ def multi_level(app: Application, svc: MarketBenchmarkService) -> dict:
         "organizational": {
             "population": len(org), "percentile": _percentile(score, org),
             "org_avg": round(statistics.mean(org), 1) if org else None,
-            "historical_avg": round(statistics.mean([a.suitability_score for a in org_hist]), 1) if org_hist else None,
+            "historical_avg": round(statistics.mean(org_hist), 1) if org_hist else None,
             "historical_count": len(org_hist),
             "other_applications": [{"job_title": a.job.title, "job_code": a.job.code,
                                     "score": a.suitability_score, "rank": a.rank, "status": a.status}

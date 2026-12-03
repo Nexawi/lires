@@ -1,7 +1,9 @@
 """Shared API helpers: role-based access control (FR-11, Report §5.2.1) and error responses."""
 from functools import wraps
 
-from flask import jsonify
+import mimetypes
+
+from flask import jsonify, request, send_file
 from flask_jwt_extended import current_user, verify_jwt_in_request
 
 from ..extensions import db, jwt
@@ -159,3 +161,20 @@ def client_ip() -> str:
         if fwd:
             return fwd
     return request.remote_addr or "?"
+
+
+CV_MIMETYPES = {".pdf": "application/pdf",
+                ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ".doc": "application/msword"}
+
+
+def send_cv(path: str, filename: str):
+    """A CV file as a download, or inline (`?inline=1`) for the in-app viewer."""
+    inline = request.args.get("inline") == "1"
+    ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in (filename or "") else ""
+    mimetype = CV_MIMETYPES.get(ext) or mimetypes.guess_type(filename or "")[0] or "application/octet-stream"
+    resp = send_file(path, as_attachment=not inline, download_name=filename, mimetype=mimetype)
+    if inline:
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Cache-Control"] = "no-store"  # browser caches ignore Authorization: never reuse a CV across sign-ins
+    return resp

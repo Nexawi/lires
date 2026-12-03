@@ -148,6 +148,9 @@ class JobPosting(db.Model):
             d["recommended_count"] = sum(1 for s in scored if s >= (self.threshold or 75))
             d["avg_score"] = round(sum(scored) / len(scored), 1) if scored else None
             d["top_score"] = round(max(scored), 1) if scored else None
+            from .services.pool import pool_stats, range_counts
+            d["pool"] = pool_stats(scored)
+            d["in_range_count"], d["above_range_count"] = range_counts(scored, d["pool"])
         return d
 
 

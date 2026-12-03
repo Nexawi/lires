@@ -1,210 +1,159 @@
 import { DragEvent, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, errMsg } from "../api/client";
+import { queryClient, useApi } from "../api/query";
 import type { Application } from "../api/types";
-import { PageHeader } from "../components/Shell";
-import { ErrorBox, Icon, ScoreText, SectionTitle, Spinner, useToast } from "../components/ui";
 import { useBatch } from "../lib/batch";
-import { cls, dateTime, fmt, STATUS } from "../lib/format";
+import { cls, fmt } from "../lib/format";
+import { Button, FormAlert, Icon, IconButton, PageHeader, Section, Select, StatusBadge, useToast } from "../ui";
 
-const STAGES = ["Queued", "Extracting text", "Reading the CV", "Scoring against the criteria", "Comparing with the market", "Completed"];
+const STEPS = ["Queued", "Extracting text", "Reading the CV", "Scoring against the criteria", "Comparing with the market", "Completed"];
 const MAX_FILES = 50, MAX_MB = 10;
+const PENDING = ["received", "processing"];
 
-interface Row { application_id: number; status: string; stage_note?: string; suitability_score?: number | null; candidate_name: string;
-  candidate_id: number; error?: string; cost_to_ability_ratio?: number | null; engine?: string; processing_ms?: number; file?: string }
+type Polled = { application_id: number; status: string; stage_note?: string; suitability_score?: number | null; candidate_name: string;
+  candidate_id: number; error?: string | null };
+type Entry = { key: string; name: string; size: number; file?: File; application_id?: number; candidate_id?: number; error?: string };
+
+function progressOf(e: Entry, p: Polled | undefined, uploading: number | null): { value: number; label: string } {
+  if (e.error) return { value: 100, label: e.error };
+  if (!e.application_id) return uploading === null ? { value: 0, label: "Ready to upload" } : { value: Math.round(uploading * 0.25), label: `Uploading ${uploading}%` };
+  if (!p || PENDING.includes(p.status)) {
+    const i = Math.max(0, STEPS.indexOf(p?.stage_note || "Queued"));
+    return { value: 25 + Math.round((75 * i) / (STEPS.length - 1)), label: p?.stage_note || "Queued" };
+  }
+  return { value: 100, label: p.status === "failed" ? (p.error || "Couldn't be read") : "Scored" };
+}
 
 export default function UploadPage() {
   const { jobs, job, setJobId, reload } = useBatch();
   const toast = useToast();
   const nav = useNavigate();
   const input = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<File[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
   const [drag, setDrag] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [rejected, setRejected] = useState<{ file: string; reason: string }[]>([]);
-  const [recent, setRecent] = useState<Application[]>([]);
+  const [uploading, setUploading] = useState<number | null>(null);
   const [error, setError] = useState("");
-
-  const loadRecent = () => api.get("/applications/recent").then((r) => setRecent(r.data.items)).catch(() => {});
-  useEffect(() => { loadRecent(); }, []);
-  // never upload into a closed requisition: if the active batch is closed, switch to the busiest open one
   const openJobs = jobs.filter((j) => j.status !== "closed");
-  useEffect(() => {
-    if (job && job.status === "closed" && openJobs.length) setJobId(openJobs[0].job_id);
-  }, [job?.job_id, openJobs.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [pollTick, setPollTick] = useState(0);
 
-  // poll the pipeline while anything is in flight
+  // never add CVs to a closed job: if the job in focus is closed, switch to an open one
+  useEffect(() => { if (job && job.status === "closed" && openJobs.length) setJobId(openJobs[0].job_id); }, [job?.job_id, openJobs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ids = entries.map((e) => e.application_id).filter((x): x is number => !!x);
+  const poll = useApi<{ items: Polled[] }>(["poll", ids.join(",")], `/applications/poll?ids=${ids.join(",")}`, {
+    enabled: ids.length > 0, refetchInterval: (d) => (!d || d.items.some((x) => PENDING.includes(x.status)) ? 1500 : false) });
+  const byId = new Map((poll.data?.items ?? []).map((x) => [x.application_id, x]));
+  const pending = ids.filter((id) => { const p = byId.get(id); return !p || PENDING.includes(p.status); }).length;
+  const staged = entries.filter((e) => e.file && !e.application_id && !e.error);
+
+  const wasPending = useRef(0);
   useEffect(() => {
-    const pending = rows.filter((r) => ["received", "processing"].includes(r.status));
-    if (!pending.length) return;
-    const t = setTimeout(async () => {
-      let r;
-      try { r = await api.get(`/applications/poll?ids=${rows.map((x) => x.application_id).join(",")}`); }
-      catch { setPollTick((n) => n + 1); return; }  // transient network error → keep polling
-      const byId = new Map<number, Row>(r.data.items.map((x: Row) => [x.application_id, x]));
-      setRows((rs) => rs.map((x) => ({ ...x, ...(byId.get(x.application_id) || {}) })));
-      if (r.data.items.every((x: Row) => !["received", "processing"].includes(x.status))) {
-        toast("Batch evaluation complete — leaderboard re-ranked."); reload(); loadRecent();
-      }
-    }, 1500);
-    return () => clearTimeout(t);
-  }, [rows, pollTick]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (wasPending.current > 0 && pending === 0 && ids.length) {
+      toast("All CVs are scored. The applicant list is re-ranked.");
+      reload(); queryClient.invalidateQueries({ queryKey: ["applicants"] }); queryClient.invalidateQueries({ queryKey: ["analytics"] });
+    }
+    wasPending.current = pending;
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function addFiles(list: FileList | File[]) {
-    const incoming = Array.from(list);
-    const bad: { file: string; reason: string }[] = [];
-    const good = incoming.filter((f) => {
+    setError("");
+    const next: Entry[] = [];
+    for (const f of Array.from(list)) {
       const ext = f.name.split(".").pop()?.toLowerCase();
-      if (!["pdf", "docx"].includes(ext || "")) { bad.push({ file: f.name, reason: "Only PDF and DOCX are supported" }); return false; }
-      if (f.size > MAX_MB * 1024 * 1024) { bad.push({ file: f.name, reason: `Larger than ${MAX_MB} MB` }); return false; }
-      return true;
-    });
-    setRejected(bad);
-    setFiles((fs) => {
-      const merged = [...fs, ...good.filter((g) => !fs.some((f) => f.name === g.name && f.size === g.size))];
-      if (merged.length > MAX_FILES) { setError(`You can upload up to ${MAX_FILES} files at once. Extra files were not added.`); }
-      return merged.slice(0, MAX_FILES);
-    });
+      const key = `${f.name}:${f.size}`;
+      if (entries.some((e) => e.key === key && !e.application_id) || next.some((e) => e.key === key)) continue;
+      const bad = !["pdf", "docx"].includes(ext || "") ? "Only PDF and Word (.docx) files" : f.size > MAX_MB * 1024 * 1024 ? `Larger than ${MAX_MB} MB` : undefined;
+      next.push({ key, name: f.name, size: f.size, file: bad ? undefined : f, error: bad });
+    }
+    const room = MAX_FILES - staged.length;
+    if (next.filter((e) => !e.error).length > room) setError(`You can add up to ${MAX_FILES} files at once. The extra files were left out.`);
+    let kept = 0;
+    setEntries((es) => [...next.filter((e) => e.error || kept++ < room), ...es]);
   }
 
   async function upload() {
-    if (!job || !files.length) return;
-    setError(""); setProgress(0);
+    if (!job || !staged.length) return;
+    setError(""); setUploading(0);
     const fd = new FormData();
     fd.append("job_id", String(job.job_id));
-    files.forEach((f) => fd.append("files", f));
+    staged.forEach((e) => fd.append("files", e.file!));
     try {
-      const r = await api.post("/applications/upload", fd, { onUploadProgress: (e) => setProgress(Math.round((100 * e.loaded) / (e.total || 1))) });
+      const r = await api.post("/applications/upload", fd, { onUploadProgress: (ev) => setUploading(Math.round((100 * ev.loaded) / (ev.total || 1))) });
       const created: Application[] = r.data.created;
-      setRows((rs) => [...created.map((a, i) => ({ application_id: a.application_id, status: a.status, stage_note: a.stage_note,
-        candidate_name: a.candidate?.name || files[i]?.name, candidate_id: a.candidate_id, file: a.candidate?.resume_filename })), ...rs]);
-      setRejected((x) => [...x, ...r.data.rejected]);
-      toast(`${created.length} CV(s) accepted — evaluation started.`, "info");
-      setFiles([]);
-    } catch (e) { setError(errMsg(e)); } finally { setProgress(null); }
+      const rejected: { file: string; reason: string }[] = r.data.rejected ?? [];
+      setEntries((es) => es.map((e) => {
+        if (!e.file || e.application_id) return e;
+        const bad = rejected.find((x) => x.file === e.name);
+        if (bad) return { ...e, file: undefined, error: bad.reason };
+        const a = created.find((x) => x.candidate?.resume_filename === e.name) ?? created[staged.indexOf(e)];
+        return a ? { ...e, file: undefined, application_id: a.application_id, candidate_id: a.candidate_id, name: a.candidate?.name ? `${a.candidate.name}` : e.name } : e;
+      }));
+      toast(`${created.length} ${created.length === 1 ? "CV" : "CVs"} accepted. Scoring has started.`, "info");
+    } catch (e) { setError(errMsg(e)); } finally { setUploading(null); }
   }
 
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); };
-  const inFlight = rows.filter((r) => ["received", "processing"].includes(r.status)).length;
-  const done = rows.filter((r) => r.status === "evaluated" || STATUS[r.status] && !["received", "processing", "failed"].includes(r.status)).length;
+  const closed = !job || job.status === "closed";
 
   return (
-    <div className="w-full px-gutter py-space-lg flex flex-col gap-space-lg">
-      <PageHeader eyebrow={<span className="uppercase tracking-wider">Upload up to 50 PDF or DOCX CVs at once</span>}
-        title="Resume Upload & Processing"
-        chips={inFlight > 0 && <span className="pill bg-primary-container/20 text-primary"><Spinner className="text-sm" />{inFlight} being evaluated</span>}
-        actions={<>
-          <select className="select w-auto" value={job?.status === "closed" ? "" : job?.job_id || ""} onChange={(e) => setJobId(Number(e.target.value))}>
-            {job?.status === "closed" && <option value="">Select an open requisition…</option>}
-            {openJobs.map((j) => <option key={j.job_id} value={j.job_id}>{j.title} ({j.code})</option>)}
-          </select>
-          <button className="btn-secondary" onClick={() => nav("/leaderboard")}><Icon n="leaderboard" />Open leaderboard</button>
-        </>} />
+    <div className="max-w-[960px]">
+      <PageHeader title="Add CVs" summary="PDF or Word files, up to 50 at a time and 10 MB each. Each one is scored against the job's rubric."
+        actions={<Select aria-label="Job" className="w-auto min-w-[16rem] max-w-[28rem]" value={closed ? "" : job!.job_id} onChange={(e) => setJobId(Number(e.target.value))}>
+          {closed && <option value="">Choose an open job…</option>}
+          {openJobs.map((j) => <option key={j.job_id} value={j.job_id}>{j.title}</option>)}
+        </Select>} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-        <div className="xl:col-span-7 flex flex-col gap-space-md">
-          <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
-            onClick={() => input.current?.click()}
-            className={cls("rounded-2xl border-2 border-dashed p-space-xl flex flex-col items-center justify-center gap-space-sm cursor-pointer transition-colors text-center min-h-[240px]",
-              drag ? "border-primary-container bg-primary-container/10" : "border-white/10 bg-surface-container-low hover:bg-surface-container")}>
-            <div className="w-14 h-14 rounded-2xl bg-primary-container/20 flex items-center justify-center"><Icon n="cloud_upload" className="text-3xl text-primary" /></div>
-            <p className="text-headline-sm">Drop resumes here or click to browse</p>
-            <p className="font-mono text-label-sm text-on-surface-variant">PDF · DOCX · up to {MAX_FILES} files · {MAX_MB} MB each · text-based documents</p>
-            <p className="font-mono text-label-sm text-outline">Evaluating against <span className="text-primary">{job?.title}</span> rubric ({job?.criteria.length} criteria)</p>
-            <input ref={input} type="file" multiple accept=".pdf,.docx" hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
-          </div>
-
-          {error && <ErrorBox msg={error} />}
-          {rejected.length > 0 && (
-            <div className="card-tight flex flex-col gap-1">
-              <span className="label text-error">Rejected files</span>
-              {rejected.map((r, i) => <div key={i} className="flex justify-between font-mono text-label-sm"><span className="text-on-surface truncate">{r.file}</span><span className="text-error">{r.reason}</span></div>)}
-            </div>
-          )}
-
-          {files.length > 0 && (
-            <div className="card flex flex-col gap-space-sm">
-              <SectionTitle icon="description" title={`${files.length} file(s) staged`} right={<button className="btn-ghost" onClick={() => setFiles([])}>Clear</button>} />
-              <div className="flex flex-col gap-1 max-h-64 overflow-y-auto">
-                {files.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between p-space-xs rounded bg-surface-container-lowest">
-                    <span className="flex items-center gap-2 min-w-0"><span className={f.name.endsWith(".pdf") ? "chip-indigo" : "chip-amber"}>{f.name.split(".").pop()?.toUpperCase()}</span>
-                      <span className="text-body-sm truncate">{f.name}</span></span>
-                    <span className="flex items-center gap-2 font-mono text-label-sm text-outline">{(f.size / 1024).toFixed(0)} KB
-                      <button onClick={() => setFiles((fs) => fs.filter((_, k) => k !== i))}><Icon n="close" className="text-sm hover:text-error" /></button></span>
-                  </div>
-                ))}
-              </div>
-              {progress !== null && <div className="bar-track"><div className="h-1.5 bg-primary rounded-full" style={{ width: `${progress}%` }} /></div>}
-              <button className="btn-primary self-end" onClick={upload} disabled={progress !== null || !job || job.status === "closed"}>
-                {progress !== null ? <><Spinner className="text-white" />Uploading {progress}%</> : <><Icon n="rocket_launch" />Upload & evaluate {files.length} resume(s)</>}
-              </button>
-            </div>
-          )}
-
-          {rows.length > 0 && (
-            <div className="card flex flex-col gap-space-md">
-              <SectionTitle icon="account_tree" title="Live Processing Queue" sub={`${done} completed · ${inFlight} in progress · ${rows.filter((r) => r.status === "failed").length} failed`} />
-              <div className="flex flex-col gap-space-xs">
-                {rows.map((r) => {
-                  const stageIdx = r.status === "failed" ? -1 : ["received", "processing"].includes(r.status) ? Math.max(0, STAGES.indexOf(r.stage_note || "Queued")) : STAGES.length - 1;
-                  return (
-                    <div key={r.application_id} className="p-space-sm rounded-lg bg-surface-container flex flex-col gap-space-xs">
-                      <div className="flex items-center justify-between gap-space-sm">
-                        <div className="flex items-center gap-space-sm min-w-0">
-                          {r.status === "failed" ? <Icon n="error" className="text-error" /> : stageIdx === STAGES.length - 1 ? <Icon n="check_circle" className="text-secondary" fill /> : <Spinner />}
-                          <span className="text-body-md font-semibold truncate">{r.candidate_name}</span>
-                          <span className="font-mono text-label-sm text-outline">{r.stage_note}</span>
-                        </div>
-                        <div className="flex items-center gap-space-sm">
-                          {r.suitability_score != null && <><ScoreText v={r.suitability_score} /><span className="font-mono text-label-sm text-outline">{fmt(r.cost_to_ability_ratio, 2)} BHD/pt</span></>}
-                          {r.processing_ms != null && r.status !== "processing" && <span className="font-mono text-label-sm text-outline">{(r.processing_ms / 1000).toFixed(1)}s</span>}
-                          {r.status !== "processing" && r.status !== "received" && <button className="btn-icon" onClick={() => nav(`/candidates/${r.candidate_id}`)} title="Review parsed profile"><Icon n="fact_check" className="text-base" /></button>}
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-6 gap-1">
-                        {STAGES.map((s, i) => <div key={s} title={s} className={cls("h-1 rounded-full", r.status === "failed" ? "bg-error/60" : i <= stageIdx ? (i === STAGES.length - 1 ? "bg-secondary" : "bg-primary") : "bg-surface-container-highest")} />)}
-                      </div>
-                      {r.error && <span className="font-mono text-label-sm text-error">{r.error}</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="xl:col-span-5 flex flex-col gap-space-md">
-          <div className="card flex flex-col gap-space-md">
-            <SectionTitle icon="schema" tone="text-secondary" title="What happens to each CV" sub="Every CV follows the same steps." />
-            {[["upload_file", "Validate", "File type and size are checked; unreadable files are rejected."],
-              ["text_snippet", "Extract", "The text is read from the PDF or Word file."],
-              ["neurology", "Read", "The AI builds a profile: experience, education and skills. Contact details are hidden from the AI."],
-              ["tune", "Score", "Each criterion is scored with evidence from the CV, then weighted into a 0–100 suitability score."],
-              ["finance", "Benchmark", "Compared with the other applicants and the market salary for the role."],
-              ["description", "Report", "A report is created and the applicants for the job are re-ranked."]].map(([ic, t, d], i) => (
-              <div key={t} className="flex items-start gap-space-sm">
-                <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center flex-shrink-0"><Icon n={ic} className="text-base text-primary" /></div>
-                <div><div className="font-mono text-label-md text-on-surface">{i + 1}. {t}</div><div className="text-body-sm text-on-surface-variant">{d}</div></div>
-              </div>
-            ))}
-          </div>
-          <div className="card flex flex-col gap-space-sm">
-            <SectionTitle icon="history" title="Recent Submissions" />
-            <div className="flex flex-col divide-y divide-white/5">
-              {recent.slice(0, 12).map((a) => (
-                <button key={a.application_id} onClick={() => nav(`/candidates/${a.candidate_id}`)} className="flex items-center justify-between py-space-xs text-left hover:bg-surface-container/50 px-1 rounded">
-                  <div className="min-w-0"><div className="text-body-sm text-on-surface truncate">{a.candidate?.name}</div>
-                    <div className="font-mono text-label-sm text-outline">{a.job_code} · {a.source === "portal" ? "applicant portal" : a.uploaded_by_name} · {dateTime(a.submitted_at)}</div></div>
-                  <div className="flex items-center gap-space-sm"><span className={STATUS[a.status]?.chip || "chip-neutral"}>{STATUS[a.status]?.label || a.status}</span><ScoreText v={a.suitability_score} className="text-label-md" /></div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+      <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
+        className={cls("flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-panel border-2 border-dashed p-8 text-center transition-colors",
+          drag ? "border-accent bg-accent-soft" : "border-line-strong bg-surface")}>
+        <Icon n="upload_file" className="text-[32px] text-ink-3" />
+        <p className="text-md font-medium">Drop CVs here</p>
+        <Button onClick={() => input.current?.click()} disabled={closed}>Choose files</Button>
+        <p className="text-sm text-ink-3">{closed ? "There is no open job to add CVs to." : <>Scored against <span className="text-ink-2">{job!.title}</span> ({job!.criteria.length} criteria)</>}</p>
+        <input ref={input} type="file" multiple accept=".pdf,.docx" hidden aria-label="Choose CV files"
+          onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
       </div>
+      {error && <div className="mt-4"><FormAlert message={error} /></div>}
+
+      {entries.length > 0 && (
+        <Section title="Files" className="mt-8"
+          aside={pending > 0 ? <span className="num">{pending} being scored</span> : staged.length ? <span className="num">{staged.length} ready</span> : undefined}>
+          <ul aria-label="Files" className="divide-y divide-line rounded-panel border border-line bg-surface">
+            {entries.map((e) => {
+              const p = e.application_id ? byId.get(e.application_id) : undefined;
+              const pr = progressOf(e, p, e.file ? uploading : null);
+              const done = p && !PENDING.includes(p.status);
+              const failed = !!e.error || p?.status === "failed";
+              return (
+                <li key={e.application_id ?? e.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,200px)_96px_32px] items-center gap-4 px-5 py-3">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium" title={e.name}>{p?.candidate_name ?? e.name}</span>
+                    <span className={cls("block truncate text-sm", failed ? "text-critical" : "text-ink-3")}>{pr.label}</span>
+                  </span>
+                  <span role="progressbar" aria-label={`${e.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pr.value}
+                    className="block h-1.5 rounded-full bg-track">
+                    <span className={cls("block h-full rounded-full transition-[width] duration-500", failed ? "bg-critical" : done ? "bg-positive" : "bg-accent")} style={{ width: `${pr.value}%` }} />
+                  </span>
+                  <span className="num text-right">{done && !failed ? fmt(p!.suitability_score) : failed ? <StatusBadge status="failed" label="Failed" /> : ""}</span>
+                  <span>{e.file && uploading === null
+                    ? <IconButton icon="close" label={`Remove ${e.name}`} onClick={() => setEntries((es) => es.filter((x) => x !== e))} />
+                    : done && !failed && <IconButton icon="arrow_forward" label={`Open ${p!.candidate_name}`} onClick={() => nav(`/candidates/${p!.candidate_id}?app=${p!.application_id}`)} />}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <Button variant="ghost" onClick={() => setEntries((es) => es.filter((e) => (e.file && !e.error) || (e.application_id && PENDING.includes(byId.get(e.application_id)?.status ?? "received"))))}
+              disabled={uploading !== null}>Clear finished</Button>
+            <div className="flex gap-2">
+              {ids.length > 0 && pending === 0 && <Link to="/leaderboard" className="inline-flex h-9 items-center px-3.5 text-base text-accent hover:underline">See applicants</Link>}
+              {staged.length > 0 && <Button variant="primary" icon="upload" busy={uploading !== null} disabled={closed} onClick={upload}>
+                {uploading !== null ? `Uploading ${uploading}%` : `Upload and score ${staged.length}`}</Button>}
+            </div>
+          </div>
+        </Section>
+      )}
+      <p className="mt-8 max-w-[70ch] text-sm text-ink-3">Each CV is read, scored per criterion with evidence from the CV, compared with the other applicants and the market, and given a report. Contact details are hidden from the AI.</p>
     </div>
   );
 }

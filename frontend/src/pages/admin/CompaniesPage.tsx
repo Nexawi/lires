@@ -1,58 +1,67 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, errMsg } from "../../api/client";
+import { keys } from "../../api/keys";
+import { queryClient, useApi } from "../../api/query";
 import type { Company } from "../../api/types";
-import { PageHeader } from "../../components/Shell";
-import { Empty, Icon, Loading, Segmented, useToast } from "../../components/ui";
 import { date } from "../../lib/format";
+import { Button, type Column, Dialog, EmptyState, ErrorState, PageHeader, Segmented, StatusBadge, Table, Truncate, useToast } from "../../ui";
 
 type F = "pending" | "approved" | "suspended" | "all";
-const CHIP = { pending: "chip-amber", approved: "chip-emerald", suspended: "chip-crimson" } as const;
+const TONE = { pending: "hold", approved: "hired", suspended: "rejected" } as const;
+const LABEL = { pending: "Waiting for approval", approved: "Approved", suspended: "Suspended" } as const;
+type Act = { c: Company; action: "approve" | "suspend" };
 
 export default function CompaniesPage() {
   const toast = useToast();
-  const [items, setItems] = useState<Company[] | null>(null);
   const [filter, setFilter] = useState<F>("pending");
+  const q = useApi<{ items: Company[] }>(keys.admin.companies(filter), `/admin/companies${filter === "all" ? "" : `?status=${filter}`}`);
+  const [ask, setAsk] = useState<Act | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const load = () => api.get(`/admin/companies${filter === "all" ? "" : `?status=${filter}`}`).then((r) => setItems(r.data.items));
-  useEffect(() => { setItems(null); load(); }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function act(c: Company, action: "approve" | "suspend") {
-    if (action === "suspend" && !confirm(`Suspend ${c.name}? Its staff can no longer sign in and its jobs leave the job board.`)) return;
-    try { await api.post(`/admin/companies/${c.company_id}/${action}`); toast(`${c.name} ${action === "approve" ? "approved" : "suspended"}`); load(); }
-    catch (e) { toast(errMsg(e), "err"); }
+  async function confirm() {
+    if (!ask) return;
+    setBusy(true);
+    try {
+      await api.post(`/admin/companies/${ask.c.company_id}/${ask.action}`, undefined);
+      toast(`${ask.c.name} ${ask.action === "approve" ? "approved" : "suspended"}`);
+      setAsk(null); queryClient.invalidateQueries({ queryKey: ["admin", "companies"] });
+    } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(false); }
   }
 
+  const columns: Column<Company>[] = [
+    { id: "name", header: "Company", cell: (c) => (
+      <div className="min-w-0 py-1.5"><Truncate text={c.name} className="font-medium" max="260px" />
+        <Truncate text={[c.industry, c.location, c.size].filter(Boolean).join(" · ") || "—"} className="text-sm text-ink-3" max="260px" /></div>) },
+    { id: "mgr", header: "Manager", hideBelow: 1024, cell: (c) => {
+      const m = c.managers?.[0];
+      return m ? <div className="min-w-0"><Truncate text={m.name} max="240px" /><Truncate text={m.email + (m.email_verified ? "" : " · email not verified")} className="text-sm text-ink-3" max="240px" /></div> : "—";
+    } },
+    { id: "use", header: "Staff / jobs", align: "right", hideBelow: 1440, cell: (c) => `${c.staff_count} / ${c.job_count}` },
+    { id: "reg", header: "Registered", align: "right", hideBelow: 1280, cell: (c) => date(c.created_at) },
+    { id: "status", header: "Status", cell: (c) => <StatusBadge status={TONE[c.status]} label={LABEL[c.status]} /> },
+    { id: "act", header: <span className="sr-only">Actions</span>, align: "right", cell: (c) => (
+      <div className="flex justify-end gap-1">
+        {c.status !== "approved" && <Button size="sm" aria-label={`Approve ${c.name}`} onClick={() => setAsk({ c, action: "approve" })}>Approve</Button>}
+        {c.status !== "suspended" && <Button size="sm" variant="ghost" aria-label={`Suspend ${c.name}`} onClick={() => setAsk({ c, action: "suspend" })}>Suspend</Button>}
+      </div>) },
+  ];
+
   return (
-    <div className="px-gutter mt-space-md flex flex-col gap-space-md">
-      <PageHeader eyebrow={<span>Platform administration</span>} title="Companies"
-        actions={<Segmented value={filter} onChange={setFilter} options={[
-          { v: "pending", label: "Awaiting approval" }, { v: "approved", label: "Approved" },
-          { v: "suspended", label: "Suspended" }, { v: "all", label: "All" }]} />} />
-      {!items ? <Loading /> : items.length === 0 ? <Empty icon="domain" title="No companies here" /> : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md">
-          {items.map((c) => (
-            <div key={c.company_id} className="card flex flex-col gap-space-sm">
-              <div className="flex items-start justify-between gap-space-sm">
-                <div>
-                  <h3 className="text-headline-sm">{c.name}</h3>
-                  <p className="font-mono text-label-sm text-on-surface-variant">{[c.industry, c.location, c.size].filter(Boolean).join(" · ") || "—"}</p>
-                </div>
-                <span className={CHIP[c.status]}>{c.status}</span>
-              </div>
-              {c.description && <p className="text-body-sm text-on-surface-variant line-clamp-3">{c.description}</p>}
-              <div className="font-mono text-label-sm text-on-surface-variant flex flex-col gap-0.5">
-                {c.managers?.map((m) => <span key={m.email}>{m.name} · {m.email} {m.email_verified ? "✓ verified" : "· unverified"}</span>)}
-                {c.website && <a className="text-primary hover:underline" href={c.website} target="_blank" rel="noreferrer">{c.website}</a>}
-                <span>{c.staff_count} staff · {c.job_count} jobs ({c.open_jobs} open) · registered {date(c.created_at)}</span>
-              </div>
-              <div className="flex gap-space-sm mt-auto pt-space-sm">
-                {c.status !== "approved" && <button className="btn-emerald" onClick={() => act(c, "approve")}><Icon n="verified" className="text-base" />Approve</button>}
-                {c.status !== "suspended" && <button className="btn-outline" onClick={() => act(c, "suspend")}><Icon n="block" className="text-base" />Suspend</button>}
-              </div>
-            </div>
-          ))}
-        </div>
+    <>
+      <PageHeader title="Companies" summary="Companies must be approved before they can publish jobs."
+        actions={<Segmented label="Show" value={filter} onChange={setFilter} options={[
+          { v: "pending", label: "Waiting" }, { v: "approved", label: "Approved" }, { v: "suspended", label: "Suspended" }, { v: "all", label: "All" }]} />} />
+      {q.isError ? <ErrorState message="Companies couldn't be loaded." onRetry={() => q.refetch()} /> : (
+        <Table columns={columns} rows={q.data?.items ?? []} rowKey={(c) => c.company_id} loading={q.isPending} caption="Companies"
+          empty={<EmptyState icon="domain" title={filter === "pending" ? "No companies are waiting" : "No companies here"} />} />
       )}
-    </div>
+      <Dialog open={!!ask} onClose={() => setAsk(null)} title={ask ? `${ask.action === "approve" ? "Approve" : "Suspend"} ${ask.c.name}?` : ""}
+        footer={<><Button onClick={() => setAsk(null)}>Cancel</Button>
+          <Button variant={ask?.action === "suspend" ? "danger" : "primary"} busy={busy} onClick={confirm}>{ask?.action === "approve" ? "Approve" : "Suspend"}</Button></>}>
+        <p>{ask?.action === "approve" ? "Its managers can publish jobs and receive applications straight away."
+          : "Its staff can no longer sign in and its jobs leave the job board. You can approve it again later."}</p>
+        {ask?.c.website && <p className="mt-2 text-sm text-ink-2">Website: <a className="text-accent hover:underline" href={ask.c.website} target="_blank" rel="noreferrer">{ask.c.website}</a></p>}
+      </Dialog>
+    </>
   );
 }

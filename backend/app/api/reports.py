@@ -4,6 +4,7 @@ from flask_jwt_extended import current_user
 
 from ..models import Application, Candidate, EvaluationReport
 from ..services.audit import audit
+from ..services.loading import report_row_options
 from ..services.reports import download_headers, render_report_pdf, report_csv, upsert_report
 from .common import STAFF, err, get_scoped_or_404, qint, roles, scope_company
 
@@ -18,7 +19,7 @@ def list_reports():
         q = q.filter(Application.job_id == qint("job_id"))
     if request.args.get("q"):
         q = q.filter(Candidate.name.ilike(f"%{request.args['q']}%"))
-    reps = q.order_by(Application.suitability_score.desc()).all()
+    reps = q.order_by(Application.suitability_score.desc()).options(*report_row_options()).all()
     return jsonify(items=[{
         "report_id": r.report_id, "application_id": r.application_id,
         "candidate_name": r.application.candidate.name, "candidate_initials": r.application.candidate.initials,

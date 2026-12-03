@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errMsg, tokenStore } from "../../api/client";
-import { ErrorBox, Icon, Spinner } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
-import { AuthFrame } from "./AuthFrame";
+import { FormAlert, Icon, SkeletonText } from "../../ui";
+import { AuthFrame, AuthHeading } from "./AuthFrame";
 
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
@@ -20,21 +20,20 @@ export default function VerifyEmailPage() {
       .catch((e) => { setState("err"); setMsg(errMsg(e)); });
   }, [params, refresh]);
 
+  const back = <Link to={user ? home : "/login"} className="inline-flex h-10 items-center justify-center rounded-control bg-accent px-4 font-medium text-accent-ink">
+    {user ? "Continue to LIRES" : "Sign in"}</Link>;
   return (
     <AuthFrame>
-      <div className="card flex flex-col gap-space-md items-start">
-        {state === "busy" && <><Spinner className="text-2xl" /><p>Verifying your email…</p></>}
-        {state === "ok" && <>
-          <Icon n="verified" className="text-4xl text-secondary" />
-          <h2 className="text-headline-lg">Email verified</h2>
-          <p className="text-body-md text-on-surface-variant">Thanks — your account is fully set up.</p>
-          <Link className="btn-primary" to={user ? home : "/login"}>{user ? "Continue" : "Sign in"}</Link>
-        </>}
-        {state === "err" && <>
-          <ErrorBox msg={msg} />
-          <Link className="btn-outline" to={user ? home : "/login"}>{user ? "Back to LIRES" : "Sign in to request a new link"}</Link>
-        </>}
-      </div>
+      {state === "busy" && <><AuthHeading title="Verifying your email" /><SkeletonText lines={2} /></>}
+      {state === "ok" && <>
+        <Icon n="verified" className="text-[32px] text-positive" />
+        <AuthHeading title="Email verified" summary="Thanks, your account is fully set up." />{back}
+      </>}
+      {state === "err" && <>
+        <AuthHeading title="This link didn't work" />
+        <FormAlert message={msg} />
+        <Link to={user ? home : "/login"} className="text-accent hover:underline">{user ? "Back to LIRES" : "Sign in to request a new link"}</Link>
+      </>}
     </AuthFrame>
   );
 }
