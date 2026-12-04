@@ -23,7 +23,7 @@ def login():
         return err("Too many sign-in attempts. Wait a few minutes and try again.", 429)
     user = User.query.filter(db.func.lower(User.email) == email).first()
     if user is None:
-        _DUMMY.check_password(body.get("password") or "")  # equal timing for unknown emails (no enumeration)
+        _DUMMY.check_password(body.get("password") or "")
     if not user or not user.check_password(body.get("password") or ""):
         audit("auth.failed", "user", user.user_id if user else None, None, email=email)
         return err("Invalid email or password", 401)
@@ -42,7 +42,6 @@ def home_for(user: User) -> str:
     return {"candidate": "/me", "admin": "/admin/companies"}.get(user.role, "/analytics")
 
 
-# ---------------- v2: self-registration, email verification, password reset ----------------
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
@@ -77,7 +76,6 @@ def _account_fields(b) -> tuple[str, str, str, str | None]:
 
 @bp.post("/auth/register/candidate")
 def register_candidate():
-    """Candidate sign-up with CV. The CV is stored and its text extracted — the AI is NOT called here."""
     if rate_limited("register", client_ip(), current_app.config["RATE_LIMIT_REGISTER"]):
         return err("Too many sign-ups from this connection. Please try again later.", 429)
     f = request.form
@@ -104,7 +102,7 @@ def register_candidate():
             db.session.rollback()
             return err(problem)
         db.session.commit()
-    except IntegrityError:  # a simultaneous sign-up with the same email saved first
+    except IntegrityError:
         db.session.rollback()
         delete_file(cand.resume_path, cand.storage_object)
         return err("An account with this email already exists", 409)
@@ -147,7 +145,7 @@ def register_company():
     db.session.add(u)
     try:
         db.session.commit()
-    except IntegrityError:  # a simultaneous sign-up took the same email or company name first
+    except IntegrityError:
         db.session.rollback()
         return err("An account with this email or a company with this name already exists", 409)
     audit("company.registered", "company", company.company_id, u.user_id, name=cname)
@@ -189,7 +187,7 @@ def forgot_password():
         return err("Too many requests. Please try again later.", 429)
     email = ((request.get_json(silent=True) or {}).get("email") or "").strip().lower()
     user = User.query.filter(db.func.lower(User.email) == email).first() if email else None
-    if user is not None and user.is_active:  # same response either way: no account enumeration
+    if user is not None and user.is_active:
         from ..services import tokens
         from ..services.notify import send_email_to_user
         link = f"{current_app.config['APP_BASE_URL']}/reset-password?token={tokens.make('reset', user)}"
@@ -211,7 +209,7 @@ def reset_password():
     if len(b.get("password") or "") < 8:
         return err("Password must be at least 8 characters")
     user.set_password(b["password"])
-    user.email_verified = True  # they proved they own the inbox
+    user.email_verified = True
     db.session.commit()
     audit("auth.password_reset", "user", user.user_id, user.user_id)
     return jsonify(ok=True)
@@ -226,8 +224,6 @@ def me():
 @bp.put("/auth/me")
 @roles(*AUTHENTICATED)
 def update_me():
-    """Account preferences the user controls themselves. Only the email-notification switch is accepted here;
-    identity, role and company never change through this endpoint."""
     body = request.get_json(silent=True) or {}
     if "notify_email" in body:
         current_user.notify_email = body["notify_email"] is True or str(body["notify_email"]).lower() == "true"
@@ -250,8 +246,6 @@ def change_password():
     return jsonify(ok=True)
 
 
-# ---------------- User management (UC-07) ----------------
-# Platform admin: every user, any role. Company manager: staff of their own company only.
 def _users_query():
     if current_user.role == "admin":
         return User.query
@@ -302,7 +296,7 @@ def create_user():
         cid = company_id()
     u = User(name=b["name"].strip()[:120], email=email, role=b["role"], title=b.get("title"),
              department=b.get("department"), is_active=b.get("is_active", True), company_id=cid,
-             email_verified=True)  # created by a trusted admin/manager
+             email_verified=True)
     u.set_password(pw)
     db.session.add(u)
     db.session.commit()

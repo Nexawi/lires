@@ -1,7 +1,3 @@
-/** Word (.docx) rendering with docx-preview, loaded on demand.
- * A CV comes from a stranger, so the rendered document must be inert: no embedded HTML ("altChunk" parts become
- * iframes that would run in this origin), no scripts or plug-ins, no event handlers, and links only to the web or
- * to an email address, opened in a new window. */
 const SAFE_LINK = /^(https?:|mailto:)/i;
 
 export function makeInert(root: HTMLElement): void {

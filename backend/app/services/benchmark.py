@@ -1,12 +1,3 @@
-"""MarketBenchmarkService + multi-level comparison (FR-06, FR-07, FR-08, Report §2.3.3).
-
-Three frames of reference:
-  • Local          – the candidate vs. the same job batch
-  • Organisational – the candidate vs. every evaluated application in the organisation's history
-  • Market         – salary & skill statistics from a third-party job-market API (RapidAPI JSearch),
-                     falling back to a bundled GCC reference dataset. Results are cached with
-                     `fetched_at` and calls are rate-limited (Domain requirement, §3.3.3).
-"""
 from __future__ import annotations
 
 import statistics
@@ -22,7 +13,6 @@ from .pool import MIN_POOL, criteria_rows as _criteria, job_pool, pool_scores, p
 
 REFERENCE_SOURCE = "LIRES GCC Reference Dataset 2026"
 
-# Monthly salaries in BHD (P25 / P50 / P75) by role family — Bahrain / GCC tech & business market.
 ROLE_SALARIES = [
     (("principal", "staff", "head of", "director"), (2000, 2500, 3100)),
     (("architect",), (1700, 2100, 2600)),
@@ -40,7 +30,6 @@ ROLE_SALARIES = [
 ]
 DEFAULT_SALARY = (800, 1000, 1300)
 
-# Market-level proficiency (0–100) and prevalence (share of market profiles) per skill.
 SKILL_MARKET = {
     "React": (74, 0.62), "TypeScript": (70, 0.55), "JavaScript": (76, 0.78), "HTML/CSS": (78, 0.80),
     "Python": (76, 0.66), "Flask": (64, 0.28), "Django": (68, 0.34), "FastAPI": (60, 0.22),
@@ -58,7 +47,7 @@ MARKET_MEDIAN_SUITABILITY = 72.0
 
 _api_lock = threading.Lock()
 _last_call = [0.0]
-MIN_INTERVAL_S = 1.2  # rate limit for third-party calls
+MIN_INTERVAL_S = 1.2
 
 
 def _role_salary(title: str) -> tuple[float, float, float]:
@@ -74,7 +63,6 @@ class MarketBenchmarkService:
         self.cfg = cfg
         self.ttl = timedelta(days=cfg["BENCHMARK_CACHE_DAYS"])
 
-    # ---- class-diagram method: fetchFromAPI() ----
     def fetch_from_api(self, job_title: str) -> dict | None:
         key = self.cfg.get("RAPIDAPI_KEY")
         if not key:
@@ -101,7 +89,7 @@ class MarketBenchmarkService:
             return {"p25": round(d.get("min_salary", med * 0.8) * factor), "p50": round(med * factor),
                     "p75": round(d.get("max_salary", med * 1.2) * factor),
                     "source": f"RapidAPI JSearch ({d.get('publisher_name', 'aggregated')})"}
-        except Exception:  # noqa: BLE001 — any API failure falls back to the reference dataset
+        except Exception:
             return None
 
     def _to_bhd_monthly(self, currency: str, period: str) -> float:
@@ -143,11 +131,10 @@ class MarketBenchmarkService:
                 row.source_api, row.fetched_at = REFERENCE_SOURCE, utcnow()
                 changed = True
             out[s] = row
-        if changed:  # a commit expires every loaded object, which a read-only request would then reload row by row
+        if changed:
             db.session.commit()
         return out
 
-    # ---- class-diagram method: refreshData() ----
     def refresh_data(self, job_titles: list[str]) -> int:
         MarketBenchmark.query.filter(MarketBenchmark.job_title.in_(job_titles)).delete(synchronize_session=False)
         db.session.commit()
@@ -168,8 +155,6 @@ def _percentile(value: float, population: list[float]) -> float:
 
 
 def warm_benchmark_cache(apps: list[Application], svc: MarketBenchmarkService) -> dict:
-    """Market lookups shared by several applications (the comparison view): one role and one skill query per job
-    title instead of one per candidate. Pass the result to multi_level()."""
     cache: dict = {}
     skills_by_title: dict[str, set[str]] = {}
     for a in apps:
@@ -188,7 +173,6 @@ def _group(values: list[float]) -> dict:
 
 
 def _company_detail(cache: dict, company_id: int, org_rows) -> dict:
-    """Company-wide criterion scores and skill proficiencies, looked up once per company per request."""
     key = ("org_detail", company_id)
     if key in cache:
         return cache[key]
@@ -215,7 +199,6 @@ def _company_detail(cache: dict, company_id: int, org_rows) -> dict:
 def _company_comparison(app: Application, company: dict, org_rows, skill_rows: list[dict]) -> dict:
     live = [r for r in org_rows if r.status != "withdrawn"]
     st = pool_stats([r.suitability_score for r in live])
-    # leave the person out, not just this application: their other applications here aren't a benchmark for them
     others = [r for r in live if r.application_id != app.application_id and r.candidate_id != app.candidate_id]
     crit = []
     for c in _criteria((app.evaluation_json or {}).get("criteria")):
@@ -239,13 +222,10 @@ def _company_comparison(app: Application, company: dict, org_rows, skill_rows: l
 
 
 def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | None = None) -> dict:
-    """Local / organisational / market benchmark block for one application. `cache` (optional) shares the
-    company-wide and market lookups between several calls in one request."""
     cache = {} if cache is None else cache
     job = app.job
     score = app.suitability_score or 0
     batch = [a.suitability_score for a in job.applications if a.suitability_score is not None]
-    # FR-07 organisational level = this company's own history only (v2 tenant isolation)
     org_key = ("org", job.company_id)
     if org_key not in cache:
         company_jobs = db.session.query(JobPosting.job_id).filter(JobPosting.company_id == job.company_id)
@@ -261,7 +241,6 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
     role = cache.get(("role", job.title)) or svc.role_benchmark(job.title)
     market_car = round(role.avg_salary / MARKET_MEDIAN_SUITABILITY, 2) if role.avg_salary else None
 
-    # criterion-level comparison vs batch average
     crit_batch: dict[str, list[float]] = {}
     for a in job.applications:
         for c in _criteria((a.evaluation_json or {}).get("criteria")):
@@ -305,7 +284,7 @@ def multi_level(app: Application, svc: MarketBenchmarkService, cache: dict | Non
             "batch_median_car": round(statistics.median(batch_car), 2) if batch_car else None,
             "car": app.cost_to_ability_ratio,
             "p25": job_stats["p25"] if job_stats else None, "p75": job_stats["p75"] if job_stats else None,
-            "scores": sorted(job_scores),  # staff only; kept in report snapshots so their histogram stays as it was
+            "scores": sorted(job_scores),
             "threshold": threshold,
             "gap_to_top": round(max(batch) - score, 1) if batch else None,
             "gap_to_threshold": round(score - threshold, 1),

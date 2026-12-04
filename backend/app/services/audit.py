@@ -1,5 +1,3 @@
-"""Audit trail (NFR-08, Report §5.2.8): every sensitive action is timestamped with user attribution.
-v2: each row also carries the company it belongs to, so companies only ever see their own trail."""
 from ..extensions import db
 from ..models import AuditLog
 

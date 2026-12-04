@@ -5,7 +5,6 @@ import { scale } from "./common";
 type P = { label: string; x: number; y: number };
 const W = 480, H = 260, L = 34, R = 12, T = 14, B = 30;
 
-/** Skills by how common they are in the market (across) and how far this candidate is above or below the market (up/down). */
 export function QuadrantScatter({ label, points }: { label: string; points: P[] }) {
   const lim = Math.max(10, Math.ceil(Math.max(...points.map((p) => Math.abs(p.y)), 0) / 5) * 5);
   const x = scale(0, 100, L, W - R), y = scale(-lim, lim, H - B, T);
@@ -38,8 +37,6 @@ export function QuadrantScatter({ label, points }: { label: string; points: P[] 
 }
 
 type Spot = { x: number; y: number; anchor: "start" | "end" | "middle" };
-/** Direct labels that don't overlap each other or another dot: try right, left, above, below; skip the label (its
- * dot keeps its tooltip and the table has it) when none fits. Strongest differences are placed first. */
 function placeLabels(pts: { label: string; cx: number; cy: number }[], [x0, y0, x1, y1]: number[]): (Spot | null)[] {
   const boxes: [number, number, number, number][] = pts.map((p) => [p.cx - 7, p.cy - 7, p.cx + 7, p.cy + 7]);
   const hit = (b: [number, number, number, number], skip: number) => b[0] < x0 || b[2] > x1 || b[1] < y0 || b[3] > y1 ||

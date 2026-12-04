@@ -1,8 +1,3 @@
-"""SQLAlchemy models — maps the LIRES ERD (Report §4.2, Table 8) plus audit/settings tables.
-
-User 1─* JobPosting, Candidate 1─* Application *─1 JobPosting, Application 1─1 EvaluationReport,
-Candidate 1─* SkillProfile, SkillProfile ─ MarketBenchmark (by skill + job title).
-"""
 import secrets
 from datetime import datetime, timezone
 
@@ -19,7 +14,6 @@ def utcnow():
 
 
 def cut(value, length):
-    """Truncate free text to a column's size so Postgres never raises DataError (SQLite silently ignores sizes)."""
     if value is None:
         return None
     value = str(value).strip()
@@ -36,7 +30,6 @@ COMPANY_STATUSES = ("pending", "approved", "suspended")
 
 
 class Company(db.Model):
-    """A hiring organisation on the platform (v2 multi-company tenancy)."""
     __tablename__ = "companies"
     company_id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(160), nullable=False, unique=True)
@@ -109,14 +102,13 @@ class JobPosting(db.Model):
     employment_type = db.Column(db.String(40), default="Full-time")
     description = db.Column(db.Text, default="")
     requirements = db.Column(db.Text, default="")
-    # [{"name": str, "weight": int, "keywords": [str], "description": str}]
     criteria_json = db.Column(JSONType, nullable=False, default=list)
     min_experience = db.Column(db.Float, default=0)
     education_level = db.Column(db.String(40), default="bachelor")
     salary_min = db.Column(db.Float)
     salary_max = db.Column(db.Float)
-    threshold = db.Column(db.Float, default=75.0)  # recommendation cut-off
-    status = db.Column(db.String(20), default="open")  # draft | open | closed
+    threshold = db.Column(db.Float, default=75.0)
+    status = db.Column(db.String(20), default="open")
     rubric_locked = db.Column(db.Boolean, default=False)
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -164,21 +156,19 @@ class Candidate(db.Model):
     current_title = db.Column(db.String(160))
     years_experience = db.Column(db.Float)
     education = db.Column(db.String(200))
-    expected_salary = db.Column(db.Float)  # BHD / month
+    expected_salary = db.Column(db.Float)
     resume_path = db.Column(db.String(400))
     resume_filename = db.Column(db.String(255))
-    storage_object = db.Column(db.String(400))  # supabase://bucket/object when Supabase Storage is enabled
+    storage_object = db.Column(db.String(400))
     resume_text = db.Column(db.Text)
     parsed_data_json = db.Column(JSONType, default=dict)
-    verified = db.Column(db.Boolean, default=False)  # HR verified parsed profile
-    consent = db.Column(db.Boolean, default=True)  # PDPL / GDPR consent
+    verified = db.Column(db.Boolean, default=False)
+    consent = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
-    # v2: a registered candidate owns exactly one profile (user_id); a CV uploaded by a company's recruiter
-    # is a company-private record (company_id). Exactly one of the two is set.
     user_id = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="CASCADE"), unique=True)
     company_id = db.Column(db.Integer, db.ForeignKey("companies.company_id"), index=True)
     cv_version = db.Column(db.Integer, default=0, nullable=False)
-    parse_cv_version = db.Column(db.Integer)  # CV version the parsed profile was produced from (None = unparsed)
+    parse_cv_version = db.Column(db.Integer)
     cv_uploaded_at = db.Column(db.DateTime)
     parsed_at = db.Column(db.DateTime)
 
@@ -210,10 +200,9 @@ class Candidate(db.Model):
 
 
 def new_tracking_code() -> str:
-    return "LRS-" + secrets.token_hex(5).upper()  # 40 bits — collisions negligible at any realistic volume
+    return "LRS-" + secrets.token_hex(5).upper()
 
 
-# Stages set by humans; the pipeline must never overwrite them (review finding C1)
 HUMAN_STAGES = ("shortlisted", "interview", "hold", "rejected", "hired", "withdrawn")
 
 APPLICATION_STATUSES = (
@@ -230,10 +219,9 @@ class Application(db.Model):
     suitability_score = db.Column(db.Float)
     cost_to_ability_ratio = db.Column(db.Float)
     salary_used = db.Column(db.Float)
-    salary_source = db.Column(db.String(20))  # resume | market
+    salary_source = db.Column(db.String(20))
     rank = db.Column(db.Integer)
     status = db.Column(db.String(20), default="received", nullable=False)
-    # human hiring stage parked while the pipeline re-evaluates, restored afterwards (never lose a decision)
     hold_status = db.Column(db.String(20))
     stage_note = db.Column(db.String(255))
     evaluation_json = db.Column(JSONType, default=dict)
@@ -241,13 +229,13 @@ class Application(db.Model):
     processing_ms = db.Column(db.Integer)
     error = db.Column(db.Text)
     notes = db.Column(db.Text)
-    finalized = db.Column(db.Boolean, default=False)  # NFR-08 immutability
-    source = db.Column(db.String(20), default="recruiter")  # recruiter | portal
+    finalized = db.Column(db.Boolean, default=False)
+    source = db.Column(db.String(20), default="recruiter")
     tracking_code = db.Column(db.String(20), unique=True, default=lambda: new_tracking_code())
     uploaded_by = db.Column(db.Integer, db.ForeignKey("users.user_id"))
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     evaluated_at = db.Column(db.DateTime)
-    cv_version = db.Column(db.Integer)  # candidate CV version this score was computed from
+    cv_version = db.Column(db.Integer)
 
     __table_args__ = (db.UniqueConstraint("candidate_id", "job_id", name="uq_candidate_job"),)
 
@@ -303,7 +291,6 @@ class EvaluationReport(db.Model):
         return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
 
     def verify_hash(self) -> bool:
-        """NFR-08: detect tampering with a stored (especially finalized) report."""
         return bool(self.content_hash) and self.compute_hash(self.report_json or {}) == self.content_hash
 
     def to_dict(self):
@@ -324,9 +311,9 @@ class SkillProfile(db.Model):
     skill_id = db.Column(db.Integer, primary_key=True)
     candidate_id = db.Column(db.Integer, db.ForeignKey("candidates.candidate_id", ondelete="CASCADE"), nullable=False)
     skill_name = db.Column(db.String(120), nullable=False)
-    proficiency_level = db.Column(db.Float, default=50)  # 0–100
+    proficiency_level = db.Column(db.Float, default=50)
     years = db.Column(db.Float)
-    source = db.Column(db.String(30), default="llm")  # llm | heuristic | manual
+    source = db.Column(db.String(30), default="llm")
 
     candidate = db.relationship("Candidate", back_populates="skills")
 
@@ -339,12 +326,12 @@ class MarketBenchmark(db.Model):
     __tablename__ = "market_benchmarks"
     benchmark_id = db.Column(db.Integer, primary_key=True)
     job_title = db.Column(db.String(160), nullable=False, index=True)
-    skill_name = db.Column(db.String(120), index=True)  # NULL = role-level salary row
+    skill_name = db.Column(db.String(120), index=True)
     market_avg_score = db.Column(db.Float)
-    avg_salary = db.Column(db.Float)  # BHD / month
+    avg_salary = db.Column(db.Float)
     p25_salary = db.Column(db.Float)
     p75_salary = db.Column(db.Float)
-    prevalence = db.Column(db.Float)  # share of market profiles holding the skill (0–1)
+    prevalence = db.Column(db.Float)
     source_api = db.Column(db.String(80), default="LIRES GCC Reference Dataset")
     fetched_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
@@ -385,7 +372,6 @@ class SystemSetting(db.Model):
 
 
 class ApplicationEvent(db.Model):
-    """Timeline of an application's stages, shown to the candidate (v2)."""
     __tablename__ = "application_events"
     event_id = db.Column(db.Integer, primary_key=True)
     application_id = db.Column(db.Integer, db.ForeignKey("applications.application_id", ondelete="CASCADE"),
@@ -411,7 +397,6 @@ class Notification(db.Model):
     link = db.Column(db.String(255))
     read_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
-    # what the notification is about — lets erasure remove every mention of a candidate (PDPL)
     related_entity = db.Column(db.String(40))
     related_id = db.Column(db.Integer)
 
@@ -425,7 +410,6 @@ EMAIL_STATUSES = ("queued", "sent", "failed", "logged")
 
 
 class EmailOutbox(db.Model):
-    """Every email LIRES sends (or would send without SMTP) — the demo's proof of delivery."""
     __tablename__ = "email_outbox"
     email_id = db.Column(db.Integer, primary_key=True)
     to_email = db.Column(db.String(160), nullable=False, index=True)
@@ -458,7 +442,7 @@ class Interview(db.Model):
     interview_id = db.Column(db.Integer, primary_key=True)
     application_id = db.Column(db.Integer, db.ForeignKey("applications.application_id", ondelete="CASCADE"),
                                nullable=False, index=True)
-    scheduled_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+    scheduled_at = db.Column(db.DateTime, nullable=False)
     duration_min = db.Column(db.Integer, default=45, nullable=False)
     mode = db.Column(db.String(20), nullable=False, default="onsite")
     location = db.Column(db.String(255))
@@ -467,7 +451,7 @@ class Interview(db.Model):
     notes_to_candidate = db.Column(db.Text)
     status = db.Column(db.String(30), nullable=False, default="scheduled")
     candidate_response = db.Column(db.Text)
-    sequence = db.Column(db.Integer, default=0, nullable=False)  # iCalendar SEQUENCE for updates
+    sequence = db.Column(db.Integer, default=0, nullable=False)
     created_by = db.Column(db.Integer, db.ForeignKey("users.user_id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)

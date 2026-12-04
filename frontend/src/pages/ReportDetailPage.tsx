@@ -13,7 +13,6 @@ import { ordinal } from "../lib/stats";
 import { Button, Dialog, Field, Flag, FormAlert, Icon, PageHeader, PageSkeleton, ErrorState, Section, SkeletonText, StatusBadge, Textarea, useToast } from "../ui";
 import { PoolScore, poolOf, StageActions, useActiveInterview } from "./staff/shared";
 
-/** One evaluation as a report sheet: the result against the pool, the evidence, and the decision. */
 export default function ReportDetailPage() {
   const { id } = useParams();
   const { can } = useAuth();
@@ -26,14 +25,13 @@ export default function ReportDetailPage() {
   const [busy, setBusy] = useState("");
   const [plan, setPlan] = useState(false);
   const [finalize, setFinalize] = useState(false);
-  useEffect(() => { if (d) setNotes(d.application?.notes || ""); }, [d?.report_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (d) setNotes(d.application?.notes || ""); }, [d?.report_id]);
 
   if (q.isError) return <ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} />;
   if (!d) return <PageSkeleton variant="detail" />;
   const r = d.report, h = r.header, s = r.scores, b = r.benchmark;
   const aid = d.application_id;
   const pool = aq.data?.application.pool;
-  // reports made since the detailed comparison keep their own figures (frozen with the report); older ones use today's
   const stored = b?.organizational?.advanced !== undefined;
   const app = aq.data?.application ?? (d.application as Application);
   const refresh = () => Promise.all([q.refetch(), queryClient.invalidateQueries({ queryKey: keys.application(aid) })]);

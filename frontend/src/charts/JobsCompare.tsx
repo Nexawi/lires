@@ -5,7 +5,6 @@ export type JobRow = { job_id: number; code: string; title: string; applicants: 
   recommended: number; pool: { n: number; p25: number; median: number; p75: number } | null };
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
 
-/** Every job on one 0–100 scale: the middle half of its applicants shaded, the median ticked, the best score ringed. */
 export function JobsCompare({ rows, current }: { rows: JobRow[]; current?: number | null }) {
   return (
     <div>

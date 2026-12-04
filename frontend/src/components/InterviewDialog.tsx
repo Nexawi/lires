@@ -3,7 +3,6 @@ import { api, errMsg } from "../api/client";
 import type { Interview } from "../api/types";
 import { Button, Dialog, Field, FormAlert, Input, Select, Textarea, useToast } from "../ui";
 
-/** Local date + time from the browser → ISO string with the browser's UTC offset (the API refuses naive times). */
 export function toOffsetIso(dateStr: string, timeStr: string) {
   const d = new Date(`${dateStr}T${timeStr}:00`);
   const off = -d.getTimezoneOffset();
@@ -19,7 +18,6 @@ const localParts = (iso?: string) => {
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: iso ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "10:00" };
 };
 
-/** Schedule (applicationId) or reschedule (existing) an interview. */
 export function InterviewDialog({ open, onClose, applicationId, existing, candidateName, onDone }: {
   open: boolean; onClose: () => void; applicationId?: number; existing?: Interview | null; candidateName?: string;
   onDone: (saved: Interview) => void;

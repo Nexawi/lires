@@ -1,8 +1,3 @@
-"""Candidate self-service API (v2): profile & CV, job board, applying, tracking, interviews, analytics, erasure.
-
-Rule (design §5.4): storing or replacing a CV never calls the AI — the CV goes to the LLM only when the
-candidate applies to a job (and when that application is re-scored).
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +21,7 @@ EDITABLE = {"name": 160, "phone": 60, "location": 120}
 
 def _me() -> Candidate:
     cand = Candidate.query.filter_by(user_id=current_user.user_id).first()
-    if cand is None:  # a candidate account always has a profile; create it lazily if an old row is missing
+    if cand is None:
         cand = Candidate(user_id=current_user.user_id, name=current_user.name, email=current_user.email,
                          phone=current_user.phone, cv_version=0)
         db.session.add(cand)
@@ -43,7 +38,6 @@ def _my_app(aid: int) -> Application:
     return app
 
 
-# ------------------------------------------------------------------ profile & CV
 @bp.get("/me/profile")
 @roles(*CANDIDATE)
 def get_profile():
@@ -103,8 +97,6 @@ def download_cv():
 @bp.delete("/me")
 @roles(*CANDIDATE)
 def erase_me():
-    """Right to erasure (PDPL/GDPR). Erasure wins over finalization (Ebrahim's decision): everything goes.
-    The audit trail keeps only ids, counts and report hashes — proof that records existed, without personal data."""
     if not current_user.check_password((request.get_json(silent=True) or {}).get("password") or ""):
         return err("Password is incorrect")
     from ..services.scoring import rerank_job
@@ -129,7 +121,6 @@ def erase_me():
         cid = None
     Notification.query.filter_by(user_id=user.user_id).delete(synchronize_session=False)
     EmailOutbox.query.filter_by(to_user_id=user.user_id).delete(synchronize_session=False)
-    # ...and every message to company staff that names them (new applicant, scored, withdrew, interview replies)
     for model in (Notification, EmailOutbox):
         model.query.filter(db.or_(
             db.and_(model.related_entity == "application", model.related_id.in_(app_ids or [-1])),
@@ -145,7 +136,6 @@ def erase_me():
     return jsonify(deleted=True)
 
 
-# ------------------------------------------------------------------ job board
 def _open_jobs():
     return (JobPosting.query.join(Company, JobPosting.company_id == Company.company_id)
             .filter(JobPosting.status == "open", Company.status == "approved"))
@@ -183,7 +173,6 @@ def my_jobs():
     return jsonify(jobs=out)
 
 
-# ------------------------------------------------------------------ applying & tracking
 @bp.post("/me/applications")
 @roles(*CANDIDATE)
 def apply():
@@ -206,7 +195,7 @@ def apply():
     if existing is not None:
         if existing.status != "withdrawn" or existing.finalized:
             return err("You have already applied for this role", 409)
-        app = existing  # re-apply after withdrawing: same row (one application per person per job)
+        app = existing
         app.status, app.hold_status, app.rank = "received", None, None
         app.suitability_score = app.cost_to_ability_ratio = app.salary_used = None
         app.evaluated_at, app.evaluation_json, app.error = None, {}, None
@@ -247,7 +236,7 @@ def withdraw(aid):
     if app.status in ("withdrawn", "rejected", "hired") or app.hold_status == "withdrawn":
         return err("This application can no longer be withdrawn", 409)
     if app.status == "processing":
-        app.hold_status = "withdrawn"  # the running evaluation finishes as withdrawn (pipeline restores it)
+        app.hold_status = "withdrawn"
     else:
         app.status = "withdrawn"
     app.rank = None
@@ -273,7 +262,6 @@ def withdraw(aid):
     return jsonify(application=candidate_application_view(app, detail=True))
 
 
-# ------------------------------------------------------------------ interviews (candidate side)
 def _my_interview(ivid: int):
     from ..models import Interview
     iv = (Interview.query.join(Application).join(Candidate)

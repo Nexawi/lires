@@ -11,7 +11,6 @@ export default function JobBoardPage() {
   const [loc, setLoc] = useState("");
   const [args, setArgs] = useState({ q: "", loc: "" });
   useEffect(() => { const t = setTimeout(() => setArgs({ q, loc }), 250); return () => clearTimeout(t); }, [q, loc]);
-  // unfiltered, it shares the cache entry the sidebar prefetches and the job pages read
   const filtered = !!(args.q || args.loc);
   const jobs = useQuery({
     queryKey: filtered ? [...keys.me.jobs(), args.q, args.loc] : keys.me.jobs(),

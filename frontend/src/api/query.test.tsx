@@ -57,7 +57,6 @@ describe("cached data layer", () => {
     let sizeAtAssign = -1;
     const assign = vi.fn(() => { sizeAtAssign = queryClient.getQueryCache().getAll().length; });
     vi.stubGlobal("location", { ...window.location, assign, pathname: "/jobs" });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rejected = (api.interceptors.response as any).handlers[0].rejected;
     await expect(rejected({ response: { status: 401 }, config: { url: "/jobs" } })).rejects.toBeTruthy();
     expect(assign).toHaveBeenCalledWith("/login");

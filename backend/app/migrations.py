@@ -1,9 +1,3 @@
-"""Additive, idempotent schema upgrades for databases created by earlier LIRES versions (SQLite / Postgres).
-
-v1.1 → added hold_status, storage_object.
-v2   → multi-company platform: companies, candidate accounts, notifications, interviews. Existing single-company
-       data is attached to an approved "LIRES Demo Company" so nothing is orphaned.
-"""
 from sqlalchemy import inspect, text
 
 from .extensions import db
@@ -38,10 +32,9 @@ def migrate(app) -> None:
                 if col not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
                     added_v2 = added_v2 or col == "email_verified"
-        if added_v2:  # accounts that existed before v2 were created by an admin: treat them as verified
+        if added_v2:
             conn.execute(text("UPDATE users SET email_verified = TRUE"))
         if conn.dialect.name == "postgresql":
-            # v1 supabase/schema.sql limited users.role to staff roles; v2 adds self-registered candidates
             conn.execute(text("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check"))
             conn.execute(text("ALTER TABLE users ADD CONSTRAINT users_role_check "
                               "CHECK (role IN ('admin','manager','recruiter','candidate'))"))

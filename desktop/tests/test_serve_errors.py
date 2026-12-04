@@ -11,7 +11,6 @@ def _fake_app_module(monkeypatch, create_app):
 
 
 def test_serve_failure_exits_with_message(monkeypatch, capsys):
-    """Review I2: a start-up error must end the backend at once with a readable reason (no traceback dialog)."""
     def boom():
         raise RuntimeError("could not connect to server: Network is unreachable")
     _fake_app_module(monkeypatch, boom)
@@ -21,11 +20,10 @@ def test_serve_failure_exits_with_message(monkeypatch, capsys):
 
 
 def test_source_mode_without_waitress_uses_builtin_server(monkeypatch):
-    """Review I3: an older backend\\.venv without waitress still starts LIRES from source."""
     calls = []
     fake = types.SimpleNamespace(run=lambda **kw: calls.append(kw))
     _fake_app_module(monkeypatch, lambda: fake)
-    monkeypatch.setitem(sys.modules, "waitress", None)  # import waitress → ImportError
+    monkeypatch.setitem(sys.modules, "waitress", None)
     monkeypatch.delattr(sys, "frozen", raising=False)
     assert serve_mod.serve(5098) == 0
     assert calls == [{"host": "127.0.0.1", "port": 5098, "threaded": True}]

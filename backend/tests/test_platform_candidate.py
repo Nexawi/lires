@@ -1,5 +1,3 @@
-"""v2 candidate side: profile + CV (AI never runs on upload), applying (AI runs per application), tracking,
-withdrawal, stage notifications, erasure and analytics."""
 import pytest
 
 from app.extensions import db
@@ -56,12 +54,11 @@ def apply(cl, h, code, **extra):
     return cl.post("/api/me/applications", headers=h, json={"job_id": job_id(cl, code), **extra})
 
 
-# ------------------------------------------------------------------ Task 5: profile + CV
 def test_profile_view(c):
     h = token(c, "candidate@lires.bh")
     p = c.get("/api/me/profile", headers=h).json["profile"]
     assert p["email"] == "candidate@lires.bh" and p["cv"]["version"] == 1 and p["cv"]["filename"]
-    assert p["parsed"]["skills"] and 0 < p["completeness"] <= 100  # parsed when they first applied
+    assert p["parsed"]["skills"] and 0 < p["completeness"] <= 100
 
 
 def test_cv_upload_makes_no_llm_calls(c, spy):
@@ -90,7 +87,6 @@ def test_profile_rejects_parsed_field_edits(c):
 
 
 def test_cv_replaced_mid_pipeline_uses_start_version(c, monkeypatch):
-    """Review focus 1: the run finishes on the CV it started with and records that version."""
     from app.services.cv import store_cv
     from werkzeug.datastructures import FileStorage
     h = token(c, "candidate2@lires.bh")
@@ -108,14 +104,12 @@ def test_cv_replaced_mid_pipeline_uses_start_version(c, monkeypatch):
     with c.app.app_context():
         a = db.session.get(Application, r.json["application"]["application_id"])
         cand = a.candidate
-        # the score is tied to CV v1; the replacement CV (v2) stays unparsed until the next application uses it
         assert a.cv_version == 1 and cand.cv_version == 2 and cand.parse_cv_version is None
         assert a.status == "evaluated" and a.suitability_score is not None
 
 
 def test_registered_candidate_never_deduped(c):
     gt = token(c, "recruiter@lires.bh")
-    # Gulf Tech uploads a CV for someone who uses the same email as a registered candidate
     from tests.conftest import make_cv
     import io
     c.post("/api/applications/upload", headers=gt, content_type="multipart/form-data",
@@ -158,7 +152,6 @@ def test_delete_me_erases_everything_including_finalized(c):
         assert ranks == list(range(1, len(ranks) + 1))
 
 
-# ------------------------------------------------------------------ Task 6: board, apply, track, withdraw
 def test_public_jobs_only_approved_companies(client):
     jobs = client.get("/api/public/jobs").json["jobs"]
     names = {j["company_name"] for j in jobs}
@@ -178,7 +171,7 @@ def test_apply_flow_runs_ai_once_and_notifies(c, spy):
     assert r.status_code == 201, r.json
     assert spy == {"parse": 1, "evaluate": 1}
     assert apply(c, h, "FIN-2026-DA1").status_code == 201
-    assert spy == {"parse": 1, "evaluate": 2}  # parsed once per CV version, scored once per job
+    assert spy == {"parse": 1, "evaluate": 2}
     items = c.get("/api/me/applications", headers=h).json["items"]
     assert len(items) == 2 and all(i["score"] is not None for i in items)
     assert not HIDDEN & set(keys_in(items))
@@ -213,7 +206,7 @@ def test_apply_guards(c):
         JobPosting.query.filter_by(code="HRM-2026-003").one().status = "closed"
         db.session.commit()
     assert apply(c, h, "HRM-2026-003").status_code == 400
-    assert apply(c, h, "PSW-2026-001").status_code == 400  # pending company's draft
+    assert apply(c, h, "PSW-2026-001").status_code == 400
     assert apply(c, h, "BIA-2026-002", expected_salary=5).status_code == 400
     reg = c.post("/api/auth/register/candidate", content_type="multipart/form-data", data={
         "name": "New Person", "email": "new@x.bh", "password": "Password1", "consent": "true",

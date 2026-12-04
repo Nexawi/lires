@@ -5,8 +5,8 @@ const TOKEN_KEY = "lires.token";
 
 export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  set: (t: string) => { try { localStorage.setItem(TOKEN_KEY, t); } catch { /* ignore */ } },
-  clear: () => { try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } },
+  set: (t: string) => { try { localStorage.setItem(TOKEN_KEY, t); } catch {  } },
+  clear: () => { try { localStorage.removeItem(TOKEN_KEY); } catch {  } },
 };
 
 export const api = axios.create({ baseURL: API_BASE, timeout: 120000 });
@@ -17,7 +17,6 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
-/** Run before LIRES sends a signed-out user to the sign-in page (the data cache registers here). */
 export const beforeSignOutRedirect: (() => void)[] = [];
 export const runBeforeSignOut = () => beforeSignOutRedirect.forEach((fn) => fn());
 
@@ -38,8 +37,6 @@ export function errMsg(e: unknown, fallback = "Something went wrong"): string {
   return ax?.response?.data?.error || ax?.message || fallback;
 }
 
-/** Download an authenticated file (PDF/CSV/JSON) through the API. Never throws: failures are announced
- * with a "lires:error" window event that the toast provider displays. */
 export async function download(path: string, filename: string) {
   try {
     const r = await api.get(path, { responseType: "blob" });
@@ -55,11 +52,10 @@ export async function download(path: string, filename: string) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) {
-    // error bodies arrive as a Blob when responseType is "blob" — decode them to show the real message
     let msg = errMsg(e, "Download failed");
     const blob = (e as AxiosError<Blob>)?.response?.data;
     if (blob instanceof Blob) {
-      try { msg = JSON.parse(await blob.text()).error || msg; } catch { /* not JSON */ }
+      try { msg = JSON.parse(await blob.text()).error || msg; } catch {  }
     }
     window.dispatchEvent(new CustomEvent("lires:error", { detail: msg }));
   }

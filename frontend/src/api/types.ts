@@ -130,7 +130,6 @@ export interface Application {
   tracking_code: string; uploaded_by_name?: string; submitted_at: string; evaluated_at?: string;
   has_report: boolean; report_id?: number | null; evaluation?: Evaluation; candidate?: Candidate;
   job?: Job; benchmark?: Benchmark; cv_version?: number | null; company_id?: number;
-  /** Detail view only: the job's pools (score, per criterion, CAR) for reference ranges, and the stage history. */
   pool?: JobPool;
   events?: { status: string; label: string; at: string }[];
 }
@@ -146,13 +145,11 @@ export interface ReportDoc {
   };
 }
 
-/** A job's applicant pool as the charts use it (scored, not withdrawn). */
 export interface JobPool {
   job_id: number; score: number[]; criteria: Record<string, number[]>; car: number[];
   points: { id: number; score: number; salary: number | null; car: number | null }[];
 }
 
-/** GET /api/compare?ids= */
 export interface CompareResponse {
   items: (Application & { benchmark: Benchmark })[];
   insights: { best_score: { application_id: number; name: string; score: number };

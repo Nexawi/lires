@@ -1,6 +1,5 @@
 import { cls } from "../lib/format";
 
-/** Lab-style flags: only outliers get one. H = above the reference range, L = below, critical = needs attention. */
 export function Flag({ kind, className }: { kind: "H" | "L" | "critical"; className?: string }) {
   const title = kind === "H" ? "Above range" : kind === "L" ? "Below range" : "Needs attention";
   return (

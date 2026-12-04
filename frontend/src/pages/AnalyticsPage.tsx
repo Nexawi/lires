@@ -18,7 +18,6 @@ type Dash = {
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
 const waited = (iso: string) => { const d = days(iso); return d === 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
 
-/** One figure in the line under the title: a number and what it counts, optionally linked. */
 function Figure({ value, label, to, children }: { value: number; label: string; to?: string; children?: ReactNode }) {
   const body = <><span className="num text-lg font-semibold text-ink">{value}</span> <span>{label}</span></>;
   return (
@@ -29,7 +28,6 @@ function Figure({ value, label, to, children }: { value: number; label: string; 
   );
 }
 
-/** Overview: who is waiting for a review, with this week's three figures above it. Charts live in Benchmarks. */
 export default function AnalyticsPage() {
   const { user } = useAuth();
   const nav = useNavigate();

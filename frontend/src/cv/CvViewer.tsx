@@ -1,5 +1,3 @@
-/** In-app CV viewer: PDF (pdf.js) and Word (docx-preview); anything else, or a failure, offers the download.
- * The paper stays white in dark mode, framed by the page ground, like a document on a desk. */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, download } from "../api/client";
 import { Button, Icon, PageSkeleton, Panel, Select } from "../ui";
@@ -72,7 +70,7 @@ export function CvViewer({ source, filename }: { source: CvSource; filename: str
         : { s: "error", message: "The CV couldn't be loaded. Check the connection and try again.", canDownload: true });
     });
     return () => { alive = false; };
-  }, [source.kind, id, filename]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source.kind, id, filename]);
 
   useEffect(() => {
     if (state.s !== "pdf" || !doc.current || !canvas.current) return;
@@ -122,7 +120,6 @@ export function CvViewer({ source, filename }: { source: CvSource; filename: str
 
 const Ctx = createContext<{ open: (source: CvSource, filename: string) => void }>({ open: () => {} });
 
-/** Rendered once in the app shell; any page opens the viewer with useCvViewer().open(source, filename). */
 export function CvViewerProvider({ children }: { children: ReactNode }) {
   const [cv, setCv] = useState<{ source: CvSource; filename: string } | null>(null);
   const open = useCallback((source: CvSource, filename: string) => setCv({ source, filename }), []);

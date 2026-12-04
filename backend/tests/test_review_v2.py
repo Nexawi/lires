@@ -1,4 +1,3 @@
-"""Regression tests for the v2 final code review (written before the fixes)."""
 import pytest
 
 from app.extensions import db
@@ -21,7 +20,6 @@ def job_id(cl, code):
 
 
 def test_cv_replaced_during_parse_does_not_attach_old_profile_to_new_cv(c, monkeypatch):
-    """Review I1: a CV replaced while the LLM parses the old one must not receive the old CV's profile."""
     from werkzeug.datastructures import FileStorage
     from app.services.cv import store_cv
     real_parse = LLMEngine.parse_resume
@@ -41,13 +39,12 @@ def test_cv_replaced_during_parse_does_not_attach_old_profile_to_new_cv(c, monke
         cand = Candidate.query.filter(Candidate.email == "candidate2@lires.bh", Candidate.user_id.isnot(None)).one()
         a = db.session.get(Application, r.json["application"]["application_id"])
         assert cand.cv_version == 2 and cand.parse_cv_version is None
-        assert not cand.parsed_data_json  # v1's parse was NOT stored onto the v2 CV
+        assert not cand.parsed_data_json
         assert [s for s in cand.skills if s.source != "manual"] == []
-        assert a.cv_version == 1 and a.suitability_score is not None  # still scored, consistently with v1
+        assert a.cv_version == 1 and a.suitability_score is not None
 
 
 def test_withdrawn_application_is_never_rescored(c, monkeypatch):
-    """Review I2: re-scoring a withdrawn application would send the candidate's (new) CV to the AI."""
     h = token(c, "candidate2@lires.bh")
     aid = c.post("/api/me/applications", headers=h, json={"job_id": job_id(c, "FIN-2026-DA1")}).json["application"]["application_id"]
     assert c.post(f"/api/me/applications/{aid}/withdraw", headers=h).status_code == 200
@@ -66,11 +63,10 @@ def test_withdrawn_application_is_never_rescored(c, monkeypatch):
         a = db.session.get(Application, aid)
         assert a.status == "withdrawn" and a.cv_version == 1
     assert seen, "the rescore did run for the job's other applicants"
-    assert not any("Rust" in t for t in seen)  # the withdrawn candidate's new CV never reached the AI
+    assert not any("Rust" in t for t in seen)
 
 
 def test_erasure_removes_candidate_from_other_users_notifications_and_outbox(c):
-    """Review I3: after DELETE /me no notification or email anywhere may still name the candidate."""
     h = token(c, "candidate2@lires.bh")
     aid = c.post("/api/me/applications", headers=h, json={"job_id": job_id(c, "BIA-2026-002")}).json["application"]["application_id"]
     c.post(f"/api/me/applications/{aid}/withdraw", headers=h)
@@ -85,7 +81,6 @@ def test_erasure_removes_candidate_from_other_users_notifications_and_outbox(c):
 
 
 def test_email_delivery_does_not_share_the_ai_pipeline_workers(c):
-    """Review I4: slow SMTP must not delay evaluations — mail gets its own executor."""
     submitted = {"pipeline": 0, "mail": 0}
 
     class Spy:
@@ -109,7 +104,6 @@ def test_email_delivery_does_not_share_the_ai_pipeline_workers(c):
 
 
 def test_simultaneous_applications_parse_the_cv_only_once(tmp_path, monkeypatch):
-    """Applying to several jobs at once must not parse the same CV once per application (slow on local LLMs)."""
     import threading
     import time
     from tests.conftest import build_app
@@ -120,7 +114,7 @@ def test_simultaneous_applications_parse_the_cv_only_once(tmp_path, monkeypatch)
 
         def slow_parse(self, text):
             calls["parse"] += 1
-            time.sleep(0.5)  # a real model takes minutes; both workers must not both start parsing
+            time.sleep(0.5)
             return real(self, text)
         monkeypatch.setattr(LLMEngine, "parse_resume", slow_parse)
         with cl.app.app_context():
@@ -149,7 +143,6 @@ def test_simultaneous_applications_parse_the_cv_only_once(tmp_path, monkeypatch)
 
 
 def test_interview_stage_only_through_scheduling(c):
-    """Setting 'interview' as a plain stage left candidates at 'Interview' with no date, place or invite."""
     h = token(c, "candidate2@lires.bh")
     aid = c.post("/api/me/applications", headers=h, json={"job_id": job_id(c, "BIA-2026-002")}).json["application"]["application_id"]
     gt = token(c, "manager@lires.bh")

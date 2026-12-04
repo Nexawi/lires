@@ -40,7 +40,6 @@ def test_second_instance_exits_with_message(tmp_path, monkeypatch):
 
 
 def test_window_engine_failure_shows_message(tmp_path, monkeypatch):
-    """If the window engine fails to start, LIRES explains it instead of closing silently (and never opens a browser)."""
     import types
     monkeypatch.setenv("LIRES_HOME", str(tmp_path))
     shown = []
@@ -60,17 +59,15 @@ def test_window_engine_failure_shows_message(tmp_path, monkeypatch):
 
 
 def test_setup_bat_no_browser_promise():
-    """The browser fallback is gone, so setup.bat must not promise it (review I3)."""
     assert "web browser" not in (ROOT / "desktop" / "setup.bat").read_text(encoding="utf-8")
 
 
 def test_missing_webview2_shows_message(tmp_path, monkeypatch):
-    """Review M1: without WebView2, pywebview silently falls back to Internet Explorer; LIRES must explain instead."""
     monkeypatch.setenv("LIRES_HOME", str(tmp_path))
     shown = []
     monkeypatch.setattr(app, "_message", lambda title, text: shown.append(text))
     monkeypatch.setattr(app, "webview2_available", lambda: False)
-    monkeypatch.setitem(sys.modules, "webview", None)  # must not even be imported
+    monkeypatch.setitem(sys.modules, "webview", None)
     assert app.run_app() == 1
     assert shown and "WebView2" in shown[0]
 
@@ -105,8 +102,6 @@ def types_ns(**kw):
 
 
 def test_closing_window_during_model_download_ends_promptly(tmp_path, monkeypatch):
-    """Review I1/M8: the user presses X in the installer's model window while Ollama (already running) streams the
-    download; LIRES must exit at once instead of downloading on without a window."""
     import json
     import threading
     import time
@@ -141,11 +136,11 @@ def test_closing_window_during_model_download_ends_promptly(tmp_path, monkeypatc
     (tmp_path / ".env").write_text(f"OLLAMA_URL=http://127.0.0.1:{srv.server_address[1]}\n")
     window = _FakeWindow()
 
-    def start(func, **kw):  # like pywebview: the worker is not a daemon thread, start() waits for it
+    def start(func, **kw):
         t = threading.Thread(target=func)
         t.start()
         time.sleep(1.5)
-        window.destroy()  # the user presses X
+        window.destroy()
         t.join()
 
     fake = types_ns(settings={}, create_window=lambda *a, **k: window, start=start, screens=[])

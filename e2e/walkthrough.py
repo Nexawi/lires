@@ -1,14 +1,3 @@
-"""LIRES role walkthrough: every page for every role, in light and dark.
-
-Usage:
-    python e2e/walkthrough.py --base http://127.0.0.1:5000 --cv path/to/cv.pdf --out e2e-out [--theme light|dark|both]
-
-Run it against a freshly seeded backend that serves the built frontend (see e2e/README.md). For each demo role and
-theme it signs in from the demo panel, opens every sidebar item and checks that the page shows a loading skeleton
-while its data is on the way, logs no console errors, gets no server errors (5xx), has no horizontal scroll at
-1280x800, and is served from the cache when revisited. It also walks the main flows: a candidate replaces their CV,
-views it in the app and applies; a recruiter compares three applicants and opens a candidate's CV.
-Prints a summary table and exits 1 if anything failed."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +8,6 @@ from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
 
-# sidebar items per role, as in frontend/src/shell/nav.ts (navFor)
 STAFF = ["Overview", "Jobs", "Applicants", "Interviews", "Insights", "Benchmarks", "Reports", "Add CVs", "Company profile"]
 ROLES = {
     "candidate": ("Candidate", ["Overview", "Find jobs", "Applications", "Profile & CV"]),
@@ -27,9 +15,9 @@ ROLES = {
     "manager": ("HR Manager", STAFF + ["Rubrics", "Team", "Settings"]),
     "admin": ("Platform admin", ["Companies", "Email outbox", "Users", "Settings"]),
 }
-API_DELAY_MS = 350          # every API response is held back this long, so a skeleton must show while data loads
-BACKGROUND = ("/notifications", "/settings/engine", "/engine")  # polled by the shell, not page data
-APPLIED: list[str] = []    # themes in which the candidate applied during this run
+API_DELAY_MS = 350
+BACKGROUND = ("/notifications", "/settings/engine", "/engine")
+APPLIED: list[str] = []
 INIT = """
 window.__busy = false;
 new MutationObserver(() => { if (document.querySelector('[aria-busy="true"]')) window.__busy = true; })
@@ -50,8 +38,6 @@ class Row:
 
 
 class Watch:
-    """Console errors, 5xx responses and API requests seen by one page."""
-
     def __init__(self, page: Page):
         self.errors: list[str] = []
         self.requests: list[tuple[float, str]] = []
@@ -68,7 +54,6 @@ class Watch:
 
 
 def settle(page: Page, timeout_s: float = 5.0) -> bool:
-    """Wait until no element is busy; False if something is still loading after the timeout."""
     end = time.monotonic() + timeout_s
     page.wait_for_timeout(150)
     while time.monotonic() < end:
@@ -136,10 +121,10 @@ def candidate_flow(page: Page, w: Watch, base: str, cv: Path, rows: list[Row], r
             settle(page)
         if applied:
             APPLIED.append(theme)
-        elif not APPLIED:  # one application per job: a later theme may find every job already applied to
+        elif not APPLIED:
             row.problems.append("no open job left to apply to")
         page.screenshot(path=str(out / f"{role}_{theme}_flow-applied.png"))
-    except Exception as e:  # noqa: BLE001 - report every failure in the table
+    except Exception as e:
         row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
     row.problems += w.errors[e0:]
 
@@ -172,7 +157,7 @@ def recruiter_flow(page: Page, w: Watch, rows: list[Row], role: str, theme: str,
         page.locator("canvas, .docx-wrapper, section.docx, [class*=docx]").first.wait_for(timeout=15000)
         page.wait_for_timeout(500)
         page.screenshot(path=str(out / f"{role}_{theme}_flow-candidate-cv.png"))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
     row.problems += w.errors[e0:]
 
@@ -182,14 +167,13 @@ CHARTS = ("Scores among this job's applicants", "Criteria against the job", "Spr
 
 
 def comparison_flow(page: Page, w: Watch, rows: list[Row], role: str, theme: str, out: Path):
-    """Every level in detail: the Benchmarks head to head, the candidate's Comparison tab and the report section."""
     def step(label: str, fn):
         row = Row(role, theme, label)
         rows.append(row)
         e0, _ = w.mark()
         try:
             fn(row)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
         row.problems += w.errors[e0:]
 
@@ -249,7 +233,7 @@ def walk(base: str, cv: Path, out: Path, themes: list[str]) -> list[Row]:
                 w = Watch(page)
                 try:
                     sign_in(page, base, demo)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     rows.append(Row(role, theme, "sign in", [f"{type(e).__name__}: {str(e).splitlines()[0][:160]}"]))
                     ctx.close()
                     continue
@@ -261,10 +245,9 @@ def walk(base: str, cv: Path, out: Path, themes: list[str]) -> list[Row]:
                     try:
                         nav_click(page, label)
                         check_page(page, w, row, out, t0, e0, label)
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         row.problems.append(f"{type(e).__name__}: {str(e).splitlines()[0][:160]}")
                     first_at = first_at or t0
-                # revisit the first page: within a minute its data must come from the cache
                 row = Row(role, theme, f"{items[0]} again (cache)")
                 rows.append(row)
                 e0, t0 = w.mark()
@@ -288,7 +271,7 @@ def walk(base: str, cv: Path, out: Path, themes: list[str]) -> list[Row]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description="LIRES role walkthrough: every page for every role, in light and dark.")
     ap.add_argument("--base", default="http://127.0.0.1:5000")
     ap.add_argument("--cv", required=True, type=Path, help="a text-based PDF CV for the candidate flow")
     ap.add_argument("--out", required=True, type=Path, help="folder for the screenshots")

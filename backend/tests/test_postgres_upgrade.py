@@ -1,9 +1,3 @@
-"""Postgres-only: a Supabase database created with the v1 schema.sql must accept v2 data after the app's
-automatic upgrade (e.g. the v1 CHECK constraint on users.role would reject candidate accounts).
-
-Runs only when PG_TEST_ADMIN_URL points at a Postgres server where we may create databases, e.g.
-    PG_TEST_ADMIN_URL=postgresql://postgres@127.0.0.1:5433/postgres pytest tests/test_postgres_upgrade.py
-"""
 import os
 import uuid
 from pathlib import Path
@@ -21,7 +15,7 @@ def v1_database():
     admin = sa.create_engine(ADMIN_URL.replace("postgresql://", "postgresql+psycopg2://"), isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
         c.execute(sa.text(f'CREATE DATABASE "{name}"'))
-        for role in ("anon", "authenticated"):  # Supabase built-in roles referenced by the schema's RLS statements
+        for role in ("anon", "authenticated"):
             c.execute(sa.text(f"DO $$ BEGIN CREATE ROLE {role} NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;"))
     url = ADMIN_URL.rsplit("/", 1)[0].replace("postgresql://", "postgresql+psycopg2://") + "/" + name
     eng = sa.create_engine(url)

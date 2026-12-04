@@ -1,4 +1,3 @@
-"""v2: company profile, platform admin company management and email outbox, analytics for both sides."""
 import pytest
 
 from app.models import Company, Notification, User

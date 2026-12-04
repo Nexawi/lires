@@ -9,7 +9,6 @@ import { AuthFrame, AuthHeading, PasswordInput } from "./auth/AuthFrame";
 
 type Demo = { accounts: { label: string; email: string }[]; password: string | null };
 
-/** Universal sign-in: the role comes from the account, so there is no role picker. */
 export default function LoginPage() {
   const { user, home, login } = useAuth();
   const nav = useNavigate();
@@ -19,7 +18,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // demo quick sign-in: shown only while the seeded demo accounts exist (SHOW_DEMO_ACCOUNTS not false)
   const demo = useApi<Demo>(keys.demoAccounts(), "/public/demo-accounts");
 
   if (user) return <Navigate to={next && next.startsWith("/") ? next : home} replace />;

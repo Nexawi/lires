@@ -1,4 +1,3 @@
-# LIRES — full stack:  docker compose up --build   →  http://localhost:5000
 services:
   api:
     build: .
@@ -8,11 +7,11 @@ services:
       OLLAMA_URL: http://ollama:11434
       UPLOAD_DIR: /data/uploads
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/lires.db}
-      SECRET_FILE: /data/secret.key          # random key generated once and kept on the volume
-      SEED_DEMO: ${SEED_DEMO:-false}         # true = demo users/data (well-known passwords!)
+      SECRET_FILE: /data/secret.key
+      SEED_DEMO: ${SEED_DEMO:-false}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5000}
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
-      SMTP_HOST: ${SMTP_HOST:-}               # empty = emails kept in the admin Email Outbox
+      SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
@@ -25,10 +24,7 @@ services:
     image: ollama/ollama:latest
     ports: ["11434:11434"]
     volumes: [ollama-models:/root/.ollama]
-    # GPU (NVIDIA) — uncomment if available:
-    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
 
-  # one-shot job that downloads the model the first time
   ollama-pull:
     image: ollama/ollama:latest
     depends_on: [ollama]

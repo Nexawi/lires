@@ -1,4 +1,3 @@
-# Creates "LIRES" shortcuts on the Desktop and in the Start menu that start desktop\launcher.py without a console.
 $root = Split-Path -Parent $PSScriptRoot
 $pythonw = Join-Path $root 'backend\.venv\Scripts\pythonw.exe'
 if (-not (Test-Path $pythonw)) { Write-Host "Not found: $pythonw"; exit 1 }

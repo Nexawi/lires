@@ -83,7 +83,7 @@ describe("report comparison source (review fix)", () => {
     mockGet({ "/reports/5": { report: report({ local: { batch_size: 4 }, organizational: {}, market: {} }) }, "/interviews": { items: [] } });
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url.startsWith("/reports/5")) return { data: { report: report({ local: { batch_size: 4 }, organizational: {}, market: {} }) } };
-      if (url.startsWith("/applications/9")) return new Promise(() => {});  // still loading
+      if (url.startsWith("/applications/9")) return new Promise(() => {});
       return { data: { items: [] } };
     });
     renderAt("/reports/5", [{ path: "/reports/:id", element: <ReportDetailPage /> }]);

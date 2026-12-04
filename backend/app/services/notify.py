@@ -1,9 +1,3 @@
-"""Notifications (v2): one in-app row per user, plus an email when the user wants email.
-
-All message wording lives here so the candidate- and company-facing text is consistent. Nothing in this
-module raises into the caller: a broken notification must never fail an application, a stage change or
-an interview booking.
-"""
 from __future__ import annotations
 
 import html
@@ -18,7 +12,6 @@ from .mailer import build_ics, queue_email
 log = logging.getLogger("lires.notify")
 
 
-# ------------------------------------------------------------------------------------------ core
 def _email_html(title: str, body: str, link_url: str | None) -> str:
     btn = (f'<p><a href="{html.escape(link_url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;'
            f'border-radius:6px;text-decoration:none">Open LIRES</a></p>') if link_url else ""
@@ -55,13 +48,12 @@ def notify(users: list[User], type: str, title: str, body: str, link: str | None
                     text = body + (f"\n\nOpen LIRES: {url}" if url else "")
                     queue_email(u.email, title, text, _email_html(title, body, url), ics=ics, to_user_id=u.user_id,
                                 related=related)
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("notification %s failed", type)
         db.session.rollback()
 
 
 def send_email_to_user(user: User, subject: str, text: str, link_url: str | None = None) -> None:
-    """Account emails (verification, password reset): no in-app row, always sent regardless of preference."""
     queue_email(user.email, subject, text + (f"\n\n{link_url}" if link_url else ""),
                 _email_html(subject, text, link_url), to_user_id=user.user_id)
 
@@ -75,16 +67,14 @@ def admins() -> list[User]:
     return User.query.filter(User.role == "admin", User.is_active.is_(True)).all()
 
 
-# ------------------------------------------------------------------------------------------ templates
 def _safe(fn):
-    """Templates run after the business change is committed: log and swallow, never fail the request."""
     import functools
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("notification template %s failed", fn.__name__)
             db.session.rollback()
     return wrapper
@@ -159,15 +149,13 @@ def on_stage_changed(app, old: str, new: str) -> None:
         return
     u = _candidate_user(app)
     if not u:
-        return  # company-uploaded CVs never get stage emails (no platform consent)
+        return
     title, body = STAGE_MESSAGES[new]
     fmt = {"job": app.job.title, "company": app.job.company.name}
     notify([u], f"stage.{new}", title.format(**fmt), body.format(**fmt), f"/me/applications/{app.application_id}",
            related=("application", app.application_id))
 
 
-# Gulf time zones have no daylight saving, so a fixed offset is exact when the IANA database is missing
-# (Windows Python without the `tzdata` package).
 _FIXED_OFFSETS = {"Asia/Bahrain": 3, "Asia/Riyadh": 3, "Asia/Kuwait": 3, "Asia/Qatar": 3, "Asia/Baghdad": 3,
                   "Asia/Dubai": 4, "Asia/Muscat": 4, "UTC": 0}
 
@@ -178,7 +166,7 @@ def _display_tz():
     try:
         from zoneinfo import ZoneInfo
         return ZoneInfo(key), key.split("/")[-1]
-    except Exception:  # noqa: BLE001 — ZoneInfoNotFoundError / missing tzdata
+    except Exception:
         hours = _FIXED_OFFSETS.get(key, 0)
         return timezone(timedelta(hours=hours)), key.split("/")[-1] if key in _FIXED_OFFSETS else "UTC"
 
@@ -226,7 +214,7 @@ def on_interview(iv, action: str) -> None:
     if u:
         notify([u], f"interview.{action}", titles[action], body, f"/me/applications/{app.application_id}",
                ics=ics, related=("interview", iv.interview_id))
-    elif app.candidate.email:  # company-uploaded applicant: email only, no account and no confirm link
+    elif app.candidate.email:
         text = body.replace("Please confirm or request another time in LIRES. ", "Please reply to the hiring team. ")
         queue_email(app.candidate.email, titles[action], text, _email_html(titles[action], text, None), ics=ics,
                     related=("interview", iv.interview_id))

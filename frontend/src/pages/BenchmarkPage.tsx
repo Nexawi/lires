@@ -32,9 +32,8 @@ export default function BenchmarkPage() {
   const cmp = useApi<CompareResponse>(keys.compare(ids), `/compare?ids=${ids.join(",")}`, { enabled: ids.length >= 2 });
   const mk = useApi<{ items: MarketRow[] }>([...keys.benchmarks(), job?.title ?? ""], `/benchmarks?job_title=${encodeURIComponent(job?.title ?? "")}`, { enabled: !!job });
 
-  // compared candidates from another job: show that job's pool
   const cmpJob = cmp.data?.pool?.job_id;
-  useEffect(() => { if (cmpJob && jobId && cmpJob !== jobId && jobs.some((j) => j.job_id === cmpJob)) setJobId(cmpJob); }, [cmpJob]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cmpJob && jobId && cmpJob !== jobId && jobs.some((j) => j.job_id === cmpJob)) setJobId(cmpJob); }, [cmpJob]);
 
   const scored = useMemo(() => (list.data?.items ?? []).filter((a) => a.suitability_score !== null && a.status !== "withdrawn"), [list.data]);
   const names = useMemo(() => {
@@ -42,7 +41,7 @@ export default function BenchmarkPage() {
     for (const a of [...(list.data?.items ?? []), ...(cmp.data?.items ?? [])]) n[a.application_id] = a.candidate?.name ?? `#${a.application_id}`;
     return n;
   }, [list.data, cmp.data]);
-  const strip = useMemo(() => toStrip(scored.map((a) => ({ id: a.application_id, score: a.suitability_score })), ids), [scored, ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const strip = useMemo(() => toStrip(scored.map((a) => ({ id: a.application_id, score: a.suitability_score })), ids), [scored, ids.join(",")]);
   const matrix = useMemo(() => (cmp.data ? criteriaMatrix(cmp.data) : []), [cmp.data]);
   const shown = useMemo(() => cmp.data?.items.slice(0, 4) ?? [], [cmp.data]);
   const h2h = useMemo(() => headToHead(shown), [shown]);

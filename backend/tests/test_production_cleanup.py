@@ -1,4 +1,3 @@
-"""Production-readiness: company staff see no server internals; staff control their own email notifications."""
 import pytest
 
 from tests.conftest import build_app, teardown, token
@@ -69,7 +68,6 @@ def test_demo_accounts_hidden_when_demo_users_do_not_exist(c):
     assert c.get("/api/public/demo-accounts").json["accounts"] == []
 
 
-# ---- small fixes before the presentation ----
 def test_candidate_cannot_confirm_an_interview_whose_time_has_passed(c):
     from datetime import timedelta
     from app.extensions import db
@@ -82,7 +80,7 @@ def test_candidate_cannot_confirm_an_interview_whose_time_has_passed(c):
             "location": "Bahrain WTC", "interviewers": "Dr. Noura"}
     ivid = c.post(f"/api/applications/{aid}/interviews", headers=token(c, "manager@lires.bh"),
                   json=body).json["interview"]["interview_id"]
-    with c.app.app_context():  # the interview time goes by without a reply
+    with c.app.app_context():
         db.session.get(Interview, ivid).scheduled_at = utcnow() - timedelta(hours=2)
         db.session.commit()
     r = c.post(f"/api/me/interviews/{ivid}/confirm", headers=h)
@@ -95,7 +93,7 @@ def test_duplicate_candidate_signup_race_returns_409_not_500(c, monkeypatch):
     import io
     from app.api import auth
     from tests.conftest import make_cv
-    monkeypatch.setattr(auth, "_email_taken", lambda email: False)  # both requests passed the check at once
+    monkeypatch.setattr(auth, "_email_taken", lambda email: False)
     form = lambda: {"name": "Race Tester", "email": "candidate@lires.bh", "password": "Str0ng-pass!", "consent": "true",
                     "file": (io.BytesIO(make_cv("Race Tester", ["Python"])), "cv.pdf")}
     r = c.post("/api/auth/register/candidate", data=form(), content_type="multipart/form-data")
@@ -129,7 +127,6 @@ def test_past_interview_is_shown_without_reply_buttons(c):
 
 
 def test_static_dir_override(tmp_path, monkeypatch):
-    """The installed desktop app serves the interface from its own folder (LIRES_STATIC_DIR)."""
     from app import create_app
     from app.config import TestConfig
     from app.extensions import db

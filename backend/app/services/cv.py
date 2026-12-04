@@ -1,5 +1,3 @@
-"""Candidate CV storage (v2). Storing or replacing a CV extracts its text but never calls the LLM:
-the CV is sent to the AI only when the candidate applies to a job (Ebrahim's rule, design §5.4)."""
 from __future__ import annotations
 
 from flask import current_app
@@ -12,8 +10,6 @@ from .text_extraction import ExtractionError, allowed_file, extract_text, sniff_
 
 
 def store_cv(cand: Candidate, file: FileStorage | None) -> str | None:
-    """Validate and store `file` as the candidate's current CV. Returns an error message, or None on success.
-    The caller commits. On error nothing about the candidate changes and no file is left behind."""
     cfg = current_app.config
     if file is None or not file.filename:
         return "Please attach your CV (PDF or DOCX)"
@@ -37,7 +33,6 @@ def store_cv(cand: Candidate, file: FileStorage | None) -> str | None:
     cand.resume_text = text
     cand.cv_version = (cand.cv_version or 0) + 1
     cand.cv_uploaded_at = utcnow()
-    # the previous parse described the previous CV: clear it (manual skills are kept)
     cand.parsed_data_json = {}
     cand.parse_cv_version = None
     cand.parsed_at = None

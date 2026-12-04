@@ -2,7 +2,6 @@ import { fmt } from "../lib/format";
 
 export type SkillRow = { skill: string; batch_avg: number; market_avg: number; delta: number };
 
-/** Applicants' average strength per required skill against the market average (tick). */
 export function SkillsMarket({ rows }: { rows: SkillRow[] }) {
   if (!rows.length) return <p className="text-base text-ink-2">No rubric skills to compare yet.</p>;
   return (

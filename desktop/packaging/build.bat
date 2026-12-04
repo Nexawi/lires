@@ -1,13 +1,5 @@
 @echo off
 setlocal EnableExtensions
-rem ===========================================================================================================
-rem  Builds the LIRES installer:  dist-installer\LIRES-Setup-1.0.0.exe
-rem  Run on Windows 10/11 from anywhere (double-click is fine). Needs, once:
-rem    - Python 3.12 (3.11 or newer) from python.org, with "Add python.exe to PATH" ticked
-rem    - Node.js 20 or newer from nodejs.org
-rem    - Inno Setup 6.3 or newer:  winget install JRSoftware.InnoSetup
-rem    - your settings in backend\.env (the database and email settings are copied into the installer)
-rem ===========================================================================================================
 cd /d "%~dp0..\.."
 set "ROOT=%CD%"
 
@@ -118,3 +110,4 @@ echo IMPORTANT: This setup file contains your database password and email key. D
 echo.
 pause
 exit /b 0
+

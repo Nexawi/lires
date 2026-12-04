@@ -8,7 +8,6 @@ import { useAuth } from "../lib/auth";
 import { LiresMark } from "../shell/LiresMark";
 import { EmptyState, ErrorState, Icon, Input, SkeletonText } from "../ui";
 
-/** Public job board (no sign-in). Applying needs a candidate account, so jobs lead to sign-in. */
 export default function ApplyPage() {
   const { user, home } = useAuth();
   const q = useApi<{ jobs: BoardJob[] }>(keys.publicJobs(), "/public/jobs");

@@ -1,6 +1,5 @@
 import type { Benchmark } from "../api/types";
 
-/** A full comparison block (every level) shared by the transform, chart and page tests. */
 export const B: Benchmark = {
   local: { rank: 3, batch_size: 12, percentile: 75, batch_avg: 72.4, batch_median: 74, batch_top: 91, batch_avg_car: 14.2, batch_median_car: 13.9,
     car: 17.5, p25: 70, p75: 82, threshold: 75, gap_to_top: 11, gap_to_threshold: 5,
@@ -15,7 +14,6 @@ export const B: Benchmark = {
     skills: [{ skill: "SQL", candidate: 88, market: 74, delta: 14, prevalence: 0.72 }, { skill: "Go", candidate: 60, market: 60, delta: 0, prevalence: 0.12 }] },
 };
 
-/** The same block with three criteria that all have a company figure, so the radar is drawn. */
 export const B3: Benchmark = {
   ...B,
   local: { ...B.local, criteria: [...B.local.criteria, { name: "Communication", score: 76, weight: 20, batch_avg: 70, batch_median: 71, p25: 64, p75: 78 }] },

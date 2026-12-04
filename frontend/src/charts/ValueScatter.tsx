@@ -6,8 +6,6 @@ import type { SeriesIndex } from "./transforms";
 type Pt = { id: number; x: number; y: number; car: number };
 const AXIS = { fill: "rgb(var(--ink-3))", fontSize: 12 };
 
-/** Score against salary. Diagonals are equal cost-to-ability (BHD per point) at the pool's quartiles; points below a
- * line are better value than it. The shaded band is the market salary range for the role. */
 export function ValueScatter({ points, selected, names, carLines, market }: {
   points: Pt[]; selected: number[]; names: Record<number, string>;
   carLines: { car: number; label: string }[]; market: { p25: number; p75: number } | null;

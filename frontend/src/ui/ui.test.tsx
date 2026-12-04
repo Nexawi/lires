@@ -31,7 +31,7 @@ describe("primitives", () => {
   it("Table loading renders skeleton rows and no data rows", () => {
     const { container } = render(<Table columns={cols} rows={rows} rowKey={(r) => r.id} loading skeletonRows={4} empty="None" />);
     expect(screen.queryByText("Sara")).toBeNull();
-    expect(container.querySelectorAll("tbody tr")).toHaveLength(4);  // hidden from screen readers; tbody is aria-busy
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(4);
     expect(container.querySelector("tbody")).toHaveAttribute("aria-busy", "true");
   });
 

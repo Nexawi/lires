@@ -35,7 +35,6 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-/** A titled region of a page (replaces cards: a rule and a heading, not a box inside a box). */
 export function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={className} aria-label={title}>
@@ -48,7 +47,6 @@ export function Section({ title, aside, children, className }: { title: string; 
   );
 }
 
-/** A form-level problem, announced to screen readers. */
 export function FormAlert({ message }: { message: string }) {
   return (
     <p role="alert" className="flex items-start gap-2 rounded-control border border-critical/30 bg-critical-soft px-3 py-2 text-base text-ink">

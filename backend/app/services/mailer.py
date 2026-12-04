@@ -1,9 +1,3 @@
-"""Email delivery (v2). Every message is written to `email_outbox` first, then delivered in the background.
-
-• SMTP configured (SMTP_HOST) → sent with smtplib; status `sent` or `failed` (+ short error class name).
-• Not configured → status `logged`: the admin Email Outbox page shows it, which is how a demo proves delivery.
-Sending never raises into the request that triggered it.
-"""
 from __future__ import annotations
 
 import logging
@@ -28,7 +22,7 @@ def queue_email(to_email: str, subject: str, text: str, html: str | None = None,
                           related_entity=related[0] if related else None, related_id=related[1] if related else None)
         db.session.add(row)
         db.session.commit()
-    except Exception:  # noqa: BLE001 — email must never break the caller
+    except Exception:
         log.exception("could not queue email")
         db.session.rollback()
         return None
@@ -82,10 +76,10 @@ def deliver(email_id: int) -> None:
         finally:
             try:
                 smtp.quit()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         row.status, row.sent_at, row.error = "sent", utcnow(), None
-    except Exception as exc:  # noqa: BLE001 — never store str(exc): it can echo addresses or credentials
+    except Exception as exc:
         row.status, row.error = "failed", exc.__class__.__name__[:200]
         log.warning("email %s failed: %s", email_id, exc.__class__.__name__)
     db.session.commit()
@@ -96,11 +90,10 @@ def _ics_escape(v: str) -> str:
 
 
 def _fold(line: str) -> str:
-    """RFC 5545 §3.1: lines longer than 75 octets are folded."""
     out, b = [], line.encode()
     while len(b) > 75:
         cut = 75
-        while (b[cut] & 0xC0) == 0x80:  # don't split a UTF-8 character
+        while (b[cut] & 0xC0) == 0x80:
             cut -= 1
         out.append(b[:cut].decode())
         b = b" " + b[cut:]

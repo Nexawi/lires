@@ -1,4 +1,3 @@
-"""v2 interviews: company schedules, candidate confirms or asks for another time, calendar invites."""
 from datetime import timedelta
 
 import pytest
@@ -8,7 +7,7 @@ from app.models import Application, Candidate, EmailOutbox, Interview, JobPostin
 
 from tests.conftest import build_app, teardown, token
 
-FUTURE = "2027-03-20T10:00:00+03:00"  # 07:00 UTC
+FUTURE = "2027-03-20T10:00:00+03:00"
 
 
 @pytest.fixture()
@@ -100,7 +99,7 @@ def test_candidate_confirm_and_reschedule_request(c):
                json={"message": "I have an exam that morning, could we do 2pm?"})
     assert r.status_code == 200 and r.json["interview"]["status"] == "reschedule_requested"
     with c.app.app_context():
-        n = Notification.query.filter_by(type="interview.reschedule_requested").first()  # one per company staff member
+        n = Notification.query.filter_by(type="interview.reschedule_requested").first()
         assert "exam that morning" in n.body
     listed = c.get("/api/interviews?when=upcoming", headers=gt).json["items"]
     assert any(i["interview_id"] == ivid and i["candidate_response"] for i in listed)
@@ -116,7 +115,7 @@ def test_cancel_and_complete(c):
         assert EmailOutbox.query.filter(EmailOutbox.ics.contains("METHOD:CANCEL")).count() == 1
     assert c.put(f"/api/interviews/{ivid}", headers=gt, json={"scheduled_at": FUTURE}).status_code == 409
     assert c.post(f"/api/me/interviews/{ivid}/confirm", headers=h).status_code == 409
-    ivid2 = schedule(c, aid).json["interview"]["interview_id"]  # a new one is allowed after cancelling
+    ivid2 = schedule(c, aid).json["interview"]["interview_id"]
     assert c.post(f"/api/interviews/{ivid2}/complete", headers=gt).json["interview"]["status"] == "completed"
 
 
@@ -164,9 +163,6 @@ def test_interviews_list_scoped_and_timezone(c):
 
 
 def test_interviews_work_without_timezone_database(c, monkeypatch):
-    """Windows Python has no IANA tz database unless the `tzdata` package is installed: ZoneInfo('Asia/Bahrain')
-    raised inside the email template and turned scheduling and confirming into 500s. Notifications must never
-    break the request, and email times must still be written in Bahrain time."""
     import zoneinfo
 
     def missing(key):
@@ -180,4 +176,4 @@ def test_interviews_work_without_timezone_database(c, monkeypatch):
     with c.app.app_context():
         mail = EmailOutbox.query.filter(EmailOutbox.to_email == "candidate2@lires.bh",
                                         EmailOutbox.subject.contains("Interview invitation")).one()
-        assert "10:00" in mail.body_text  # 07:00 UTC shown as 10:00 Bahrain time even without tz data
+        assert "10:00" in mail.body_text

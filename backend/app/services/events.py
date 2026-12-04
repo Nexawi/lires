@@ -1,4 +1,3 @@
-"""Application timeline events — what the candidate sees as "how far my application has got"."""
 from ..extensions import db
 from ..models import ApplicationEvent
 

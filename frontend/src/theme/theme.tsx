@@ -1,6 +1,3 @@
-/** Light / dark / system theme. "system" follows Windows (or the browser) live; an explicit choice is remembered
- * in localStorage `lires.theme`. PREPAINT_SCRIPT runs inline in index.html before React so the desktop app never
- * flashes the wrong theme at start. */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 export type ThemeChoice = "light" | "dark" | "system";
@@ -38,7 +35,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setChoice = useCallback((c: ThemeChoice) => {
     setChoiceState(c);
-    try { if (c === "system") localStorage.removeItem(KEY); else localStorage.setItem(KEY, c); } catch { /* private mode */ }
+    try { if (c === "system") localStorage.removeItem(KEY); else localStorage.setItem(KEY, c); } catch {  }
   }, []);
 
   return <Ctx.Provider value={{ choice, resolved, setChoice }}>{children}</Ctx.Provider>;

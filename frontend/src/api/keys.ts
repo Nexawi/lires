@@ -1,8 +1,6 @@
-/** Query keys, one factory per resource, so pages, prefetching and invalidation always agree. */
 export const keys = {
   jobs: () => ["jobs"] as const,
   job: (id: number | string) => ["jobs", String(id)] as const,
-  /** Without qs: the prefix that covers every filtered view of the job's list (use it to invalidate). */
   applicants: (jobId: number | string | null, qs?: string) =>
     (qs === undefined ? ["applicants", String(jobId ?? "all")] : ["applicants", String(jobId ?? "all"), qs]) as readonly string[],
   recent: () => ["applicants", "recent"] as const,

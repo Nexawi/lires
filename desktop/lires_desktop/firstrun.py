@@ -1,4 +1,3 @@
-"""First start on a PC: create the data folder, copy the bundled settings and CVs, and build the backend environment."""
 from __future__ import annotations
 
 import os
@@ -8,7 +7,6 @@ from . import paths
 
 
 def prepare_data_dir() -> None:
-    """Create the data and log folders. When installed, copy the bundled defaults once; never overwrite user files."""
     paths.data_dir().mkdir(parents=True, exist_ok=True)
     paths.logs_dir().mkdir(parents=True, exist_ok=True)
     if not paths.is_frozen():
@@ -29,7 +27,6 @@ def prepare_data_dir() -> None:
 
 
 def read_env() -> dict[str, str]:
-    """The .env file as a dict (python-dotenv when available, otherwise a simple KEY=VALUE reader)."""
     path = paths.env_file()
     if not path.exists():
         return {}
@@ -47,12 +44,10 @@ def read_env() -> dict[str, str]:
 
 
 def server_env(port: int) -> dict[str, str]:
-    """Environment for the backend child process: the system environment, then .env values not already set,
-    then the values the desktop app must control."""
     env = dict(os.environ)
     for k, v in read_env().items():
         env.setdefault(k, v)
-    env.update(APP_BASE_URL=f"http://localhost:{port}",  # links in emails must point at this app
+    env.update(APP_BASE_URL=f"http://localhost:{port}",
                FLASK_DEBUG="0", PYTHONUNBUFFERED="1", LIRES_STATIC_DIR=str(paths.static_dir()))
     if paths.is_frozen():
         data = paths.data_dir()

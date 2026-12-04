@@ -11,8 +11,6 @@ from lires_desktop import services
 
 
 class FakeOllama:
-    """A scripted stand-in for the Ollama HTTP API (/api/tags and a streamed /api/pull)."""
-
     def __init__(self):
         self.models: list[str] = []
         self.pull_lines: list[dict] = []
@@ -155,7 +153,6 @@ def test_frozen_skips_frontend_build(tmp_path, monkeypatch):
 
 
 def test_stop_all_interrupts_model_download(ollama):
-    """Review I1: closing LIRES during the download must not leave a hidden process reading the stream."""
     ollama.delay = 0.5
     ollama.pull_lines = [{"status": "pulling", "total": 100, "completed": c} for c in range(1, 41)]
     svc, result = _svc(), {}
@@ -170,7 +167,6 @@ def test_stop_all_interrupts_model_download(ollama):
 
 
 def test_pull_read_timeout_allows_quiet_verification(ollama, monkeypatch):
-    """Review M3: Ollama sends nothing while it verifies the 4.9 GB download; a short read timeout fails at the end."""
     assert services.PULL_READ_TIMEOUT >= 300
     monkeypatch.setattr(services, "PULL_READ_TIMEOUT", 3)
     ollama.delay = 1.5

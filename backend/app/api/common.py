@@ -1,4 +1,3 @@
-"""Shared API helpers: role-based access control (FR-11, Report §5.2.1) and error responses."""
 from functools import wraps
 
 import mimetypes
@@ -21,7 +20,6 @@ def _user_missing(_header, _data):
 
 
 def roles(*allowed: str):
-    """Server-side permission check — hiding a button in React is not security (Report §5.2.1)."""
     def deco(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
@@ -37,7 +35,6 @@ def roles(*allowed: str):
     return deco
 
 
-# v2 roles: the platform admin manages companies/users/settings but never sees CVs or applications (PDPL).
 STAFF = ("manager", "recruiter")
 MANAGERS = ("manager",)
 ADMIN = ("admin",)
@@ -46,7 +43,6 @@ AUTHENTICATED = ("admin", "manager", "recruiter", "candidate")
 
 
 def company_id() -> int:
-    """Company of the current staff user (every HR query is filtered by it)."""
     from flask import abort
     cid = getattr(current_user, "company_id", None)
     if not cid or not current_user.is_staff:
@@ -55,7 +51,6 @@ def company_id() -> int:
 
 
 def scope_company(query, model, cid: int | None = None):
-    """Restrict `query` over `model` to the current company. One place, so a missing filter is a missing call."""
     from ..models import (Application, AuditLog, Candidate, EvaluationReport, Interview, JobPosting, User)
     cid = cid or company_id()
     if model is JobPosting:
@@ -80,7 +75,6 @@ def scope_company(query, model, cid: int | None = None):
 
 
 def get_scoped_or_404(model, pk):
-    """Object by id inside the current company; anything else is 'not found' so ids cannot be probed."""
     from flask import abort
     pk_col = model.__mapper__.primary_key[0]
     obj = scope_company(model.query.filter(pk_col == pk), model).first() if pk is not None else None
@@ -101,7 +95,6 @@ def get_or_404(model, pk):
     return obj
 
 
-# ---------------- input parsing (bad input → 400, never 500) ----------------
 def qint(name: str, default=None, source=None):
     from flask import abort, request
     raw = (source if source is not None else request.args).get(name)
@@ -133,10 +126,7 @@ def as_bool(v) -> bool:
     return bool(v)
 
 
-# ---------------- in-process sliding-window rate limiter ----------------
 def rate_limited(bucket: str, key: str, limit: tuple[int, int]) -> bool:
-    """True when `key` exceeded `limit` = (max_hits, window_seconds). State lives on the app so tests are isolated.
-    Single-process by design (one gunicorn worker); use Flask-Limiter + Redis if you scale out."""
     import threading
     import time
     from flask import current_app
@@ -156,7 +146,7 @@ def rate_limited(bucket: str, key: str, limit: tuple[int, int]) -> bool:
 def client_ip() -> str:
     import os
     from flask import request
-    if os.getenv("TRUST_PROXY", "").lower() in {"1", "true"}:  # only behind a reverse proxy you control
+    if os.getenv("TRUST_PROXY", "").lower() in {"1", "true"}:
         fwd = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
         if fwd:
             return fwd
@@ -169,12 +159,11 @@ CV_MIMETYPES = {".pdf": "application/pdf",
 
 
 def send_cv(path: str, filename: str):
-    """A CV file as a download, or inline (`?inline=1`) for the in-app viewer."""
     inline = request.args.get("inline") == "1"
     ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in (filename or "") else ""
     mimetype = CV_MIMETYPES.get(ext) or mimetypes.guess_type(filename or "")[0] or "application/octet-stream"
     resp = send_file(path, as_attachment=not inline, download_name=filename, mimetype=mimetype)
     if inline:
         resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Cache-Control"] = "no-store"  # browser caches ignore Authorization: never reuse a CV across sign-ins
+        resp.headers["Cache-Control"] = "no-store"
     return resp

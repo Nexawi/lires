@@ -3,7 +3,6 @@ import { scale } from "./common";
 
 const W = 480, LBL = 130, ROW = 24, PAD = 46;
 
-/** Each row's difference from a reference, drawn left (below) or right (above) of a zero line. */
 export function DivergingBars({ label, rows, unit = "points" }: { label: string; rows: { label: string; diff: number }[]; unit?: string }) {
   const lim = Math.max(10, Math.ceil(Math.max(...rows.map((r) => Math.abs(r.diff)), 0) / 5) * 5);
   const x = scale(-lim, lim, LBL + PAD, W - PAD);

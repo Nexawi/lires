@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { LiresMark } from "../../shell/LiresMark";
 import { Icon, RangeBar } from "../../ui";
 
-/** An example result slip: what a recruiter sees for one applicant (labelled as an example, synthetic data). */
 function ExampleSlip() {
   const rows: [string, number, [number, number], number][] = [
     ["Python", 92, [58, 80], 70], ["System design", 61, [55, 78], 68], ["Communication", 74, [60, 82], 71],
@@ -31,7 +30,6 @@ function ExampleSlip() {
   );
 }
 
-/** Two-column frame shared by sign-in, registration and password pages. */
 export function AuthFrame({ children, side }: { children: ReactNode; side?: ReactNode }) {
   return (
     <div className="grid min-h-screen bg-bg lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

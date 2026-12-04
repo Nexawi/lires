@@ -3,7 +3,6 @@ import { SeriesMark } from "../ui";
 
 const tint = (v: number) => (v >= 80 ? "bg-accent text-accent-ink" : v >= 60 ? "bg-accent/45 text-ink" : v >= 40 ? "bg-accent/25 text-ink" : "bg-accent/10 text-ink");
 
-/** Skills of the compared candidates as a heatmap: stronger colour for higher proficiency; the market average last. */
 export function SkillsMatrix({ rows, names }: { rows: { name: string; market: number | null; values: (number | null)[] }[]; names: string[] }) {
   return (
     <div className="overflow-x-auto">

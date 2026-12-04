@@ -4,7 +4,6 @@ import { Key, Legend, scale } from "./common";
 type Bin = { from: number; to: number; count: number; mine: boolean };
 const W = 480, H = 150, L = 8, R = 8, T = 26, B = 22;
 
-/** How many of the job's applicants scored in each band of ten points, with this candidate's band in the accent. */
 export function Histogram({ label, bins, threshold }: { label: string; bins: Bin[]; threshold?: number | null }) {
   const x = scale(0, 100, L, W - R);
   const max = Math.max(1, ...bins.map((b) => b.count));

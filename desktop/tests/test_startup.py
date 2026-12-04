@@ -116,7 +116,6 @@ def test_splash_has_api():
 
 
 def test_single_instance_other_bind_errors_do_not_block(monkeypatch):
-    """Review M4: a port Windows reserves (error 10013) or another bind failure must not stop LIRES from starting."""
     import socket as socket_mod
 
     def denied(self, addr):

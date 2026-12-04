@@ -1,4 +1,3 @@
-"""In-app notifications for every signed-in role (v2)."""
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import current_user
 

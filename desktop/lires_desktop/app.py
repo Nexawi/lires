@@ -1,10 +1,3 @@
-"""The LIRES desktop application: loading window → main window; closing the main window stops everything.
-
-    LIRES.exe                    app (loading screen, then the LIRES window)
-    LIRES.exe --prepare-model    installer step: download the AI model, showing progress, then close
-    LIRES.exe --serve --port N   backend child process (started by the app itself)
-    LIRES.exe --no-window        start the services without a window; Ctrl+C stops them (tests)
-"""
 from __future__ import annotations
 
 import argparse
@@ -37,8 +30,6 @@ def _setup() -> None:
 
 
 def webview2_available() -> bool:
-    """Whether the Microsoft Edge WebView2 Runtime is installed (the registry keys its installer writes). Without it
-    pywebview would quietly fall back to Internet Explorer, which cannot run LIRES."""
     if os.name != "nt":
         return True
     import winreg
@@ -56,28 +47,24 @@ def webview2_available() -> bool:
 
 
 def _message(title: str, text: str) -> None:
-    """A native message box (the app has no console)."""
     if os.name == "nt":
         try:
             import ctypes
             ctypes.windll.user32.MessageBoxW(0, text, title, 0x40)
             return
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     print(f"{title}\n{text}", file=sys.stderr)
 
 
-# --------------------------------------------------------------------------------------------------------- windows
 class WebviewUI:
-    """StartupUI implemented on the loading window's JavaScript functions."""
-
     def __init__(self, win: "WindowApp"):
         self._win = win
 
     def _js(self, code: str) -> None:
         try:
             self._win.splash.evaluate_js(code)
-        except Exception:  # noqa: BLE001 — the window may already be closed
+        except Exception:
             pass
 
     def step(self, key, state, detail=""):
@@ -94,8 +81,6 @@ class WebviewUI:
 
 
 class SplashApi:
-    """Functions the loading window's buttons call (pywebview js_api). Private attributes are not exposed to JS."""
-
     def __init__(self, win: "WindowApp"):
         self._win = win
 
@@ -107,18 +92,13 @@ class SplashApi:
 
     def open_logs(self):
         if os.name == "nt":
-            os.startfile(str(paths.logs_dir()))  # noqa: S606
+            os.startfile(str(paths.logs_dir()))
 
     def close(self):
         self._win.close_splash()
 
 
 class WindowApp:
-    """One window: it opens small with the loading screen, then grows and loads LIRES.
-
-    A single window is used on purpose: with saved logins (persistent storage), a second window created after start-up
-    does not load its page in some window engines, so the loading screen and the app share the same window."""
-
     SPLASH_SIZE = (560, 420)
     MAIN_SIZE = (1440, 900)
 
@@ -127,19 +107,19 @@ class WindowApp:
         self.mode = mode
         self.skip = threading.Event()
         self.svc: Services | None = None
-        self.splash = None  # the LIRES window (named for the loading screen it shows first)
+        self.splash = None
         self._busy = threading.Lock()
         self.ui = WebviewUI(self)
 
     def run(self) -> int:
         wv = self.webview
-        wv.settings["ALLOW_DOWNLOADS"] = True                  # PDF / CSV exports
-        wv.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # mailto: and outside links only
+        wv.settings["ALLOW_DOWNLOADS"] = True
+        wv.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         w, h = self.SPLASH_SIZE
         self.splash = wv.create_window("LIRES", html=paths.splash_file().read_text(encoding="utf-8"), width=w,
                                        height=h, min_size=(w, h), background_color="#0b1220",
                                        js_api=SplashApi(self))
-        self.splash.events.closed += self.stop  # closing the window at any time stops everything
+        self.splash.events.closed += self.stop
         icon = paths.icon_file()
         wv.start(self._worker, private_mode=False, storage_path=str(paths.webview_dir()),
                  icon=str(icon) if icon.exists() else None)
@@ -149,7 +129,7 @@ class WindowApp:
     def _worker(self) -> None:
         try:
             self.splash.events.loaded.wait(15)
-        except Exception:  # noqa: BLE001
+        except Exception:
             time.sleep(1)
         if self.mode == "model":
             self.ui._js("setMode('model')")
@@ -160,7 +140,7 @@ class WindowApp:
             self.skip.clear()
             self.svc = Services()
             if self.mode == "model":
-                self.svc.stop_ollama = "started"  # setup leaves an Ollama it found running alone
+                self.svc.stop_ollama = "started"
                 ok = run_model_setup(self.svc, self.ui, self.skip)
                 self.svc.stop_all()
                 if ok or self.skip.is_set():
@@ -178,12 +158,12 @@ class WindowApp:
     def open_main(self, url: str) -> None:
         win = self.splash
         width, height = self.MAIN_SIZE
-        try:  # small laptop screens (1366×768): keep the window inside the screen, centred
+        try:
             screen = self.webview.screens[0]
             width, height = min(width, screen.width - 40), min(height, screen.height - 80)
             win.resize(width, height)
             win.move(max(0, (screen.width - width) // 2), max(0, (screen.height - height) // 2))
-        except Exception:  # noqa: BLE001
+        except Exception:
             win.resize(width, height)
         win.load_url(url)
 
@@ -195,7 +175,7 @@ class WindowApp:
     def _destroy(window) -> None:
         try:
             window.destroy()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     def stop(self) -> None:
@@ -215,7 +195,7 @@ def _run_windowed(mode: str) -> int:
         return 1
     try:
         import webview
-    except Exception as e:  # noqa: BLE001 — not installed, or its Windows dependency failed to load
+    except Exception as e:
         lock.close()
         log.exception("window engine unavailable")
         _message("LIRES could not start", f"{WEBVIEW_MISSING}\n\n{e}")
@@ -224,7 +204,7 @@ def _run_windowed(mode: str) -> int:
     atexit.register(win.stop)
     try:
         return win.run()
-    except Exception as e:  # noqa: BLE001 — the window engine failed to start
+    except Exception as e:
         log.exception("window failed")
         win.stop()
         _message("LIRES could not start", f"{WEBVIEW_MISSING}\n\n{e}")
@@ -239,7 +219,7 @@ def run_app() -> int:
 
 def run_prepare_model() -> int:
     _run_windowed("model")
-    return 0  # setup never fails because of the AI model
+    return 0
 
 
 def run_headless(exit_after: float | None) -> int:
@@ -248,7 +228,7 @@ def run_headless(exit_after: float | None) -> int:
     atexit.register(svc.stop_all)
     try:
         print(svc.start_all(), flush=True)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         svc.stop_all()
         print(f"LIRES could not start:\n{e}", file=sys.stderr, flush=True)
         return 1
@@ -265,8 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="LIRES", description="LIRES desktop application")
     ap.add_argument("--no-window", action="store_true", help="start the services without a window; Ctrl+C stops them")
     ap.add_argument("--prepare-model", action="store_true", help="download the AI model (used by the installer)")
-    ap.add_argument("--exit-after", type=float, default=None, help=argparse.SUPPRESS)  # tests
-    ap.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)          # backend child process
+    ap.add_argument("--exit-after", type=float, default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--port", type=int, default=5000, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.serve:

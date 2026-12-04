@@ -7,7 +7,6 @@ import type { AppNotification } from "../api/types";
 import { cls, dateTime } from "../lib/format";
 import { Button, Panel, SkeletonText, useToast } from "../ui";
 
-/** Unread count, polled every 30 s (only while the window is visible: TanStack pauses in the background). */
 export function useUnread(): number {
   const q = useApi<{ unread: number }>(keys.unread(), "/notifications/unread-count", { refetchInterval: 30_000 });
   return q.data?.unread ?? 0;
@@ -15,8 +14,6 @@ export function useUnread(): number {
 
 type List = { items: AppNotification[]; unread?: number };
 
-/** Mark notifications read (some, or "all"). The lists and the badge update at once; if the server refuses, they go
- * back and the person is told why, instead of the click silently doing nothing. */
 export function useMarkRead() {
   const qc = useQueryClient();
   const toast = useToast();

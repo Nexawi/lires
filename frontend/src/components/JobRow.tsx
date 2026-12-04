@@ -3,7 +3,6 @@ import type { BoardJob } from "../api/types";
 import { date } from "../lib/format";
 import { Icon, Truncate } from "../ui";
 
-/** One open role in a job list (public careers page and the candidate job board). */
 export function JobRow({ j, to }: { j: BoardJob; to: string }) {
   const meta = [j.location || j.company_location, j.employment_type || "Full-time",
     j.min_experience ? `${j.min_experience}+ years` : null].filter(Boolean).join(" · ");

@@ -1,7 +1,3 @@
-"""Query budgets for the list endpoints (frontend redesign, Task 1).
-
-Against Supabase every SQL query is a network round trip, so a page that issues one query per row gets slower with
-every applicant. Each endpoint below must use a fixed number of queries, however many applications the job has."""
 import pytest
 from sqlalchemy import event
 
@@ -27,7 +23,6 @@ def _company_job(c) -> int:
 
 
 def _add_applications(c, job_id: int, n: int) -> None:
-    """n more scored applications on the job, each with skills, a report and stage events."""
     with c.app.app_context():
         job = db.session.get(JobPosting, job_id)
         rec = User.query.filter_by(email=RECRUITER).one()
@@ -68,11 +63,10 @@ def _count(c, path: str, headers) -> tuple[int, dict]:
 
 
 def _assert_flat(c, path_for, budget: int, check=None):
-    """Measure, add 15 applications, measure again: the count must not grow and must stay within budget."""
     h = token(c, RECRUITER)
     job_id = _company_job(c)
     path = path_for(c, job_id)
-    c.get(path, headers=h)  # warm-up: the first view stores market reference rows once
+    c.get(path, headers=h)
     before, _ = _count(c, path, h)
     _add_applications(c, job_id, 15)
     after, body = _count(c, path, h)
@@ -107,7 +101,7 @@ def test_compare_query_budget(c):
                 Application.job_id == job_id, Application.suitability_score.isnot(None))
                 .order_by(Application.application_id).limit(4)]
         return "/api/compare?ids=" + ",".join(map(str, ids))
-    _assert_flat(c, path, 11)  # +1: company-wide skills for the company comparison (once per company, not per candidate)
+    _assert_flat(c, path, 11)
 
 
 def test_reports_query_budget(c):
@@ -119,7 +113,6 @@ def test_analytics_query_budget(c):
 
 
 def test_application_detail_query_budget(c):
-    """The full comparison on one application must not grow with the company's size (review finding 3)."""
     def path(c, job_id):
         with c.app.app_context():
             aid = Application.query.filter(Application.job_id == job_id, Application.suitability_score.isnot(None)) \
@@ -129,7 +122,6 @@ def test_application_detail_query_budget(c):
 
 
 def test_company_comparison_loads_criteria_not_whole_evaluations(c):
-    """The company-wide query reads only the criteria out of each evaluation, not summaries and questions too."""
     h = token(c, RECRUITER)
     job_id = _company_job(c)
     with c.app.app_context():
@@ -137,7 +129,7 @@ def test_company_comparison_loads_criteria_not_whole_evaluations(c):
             .order_by(Application.application_id).first().application_id
         engine = db.engine
     seen: list[str] = []
-    grab = lambda conn, cursor, stmt, params, ctx, many: seen.append(stmt)  # noqa: E731
+    grab = lambda conn, cursor, stmt, params, ctx, many: seen.append(stmt)
     event.listen(engine, "before_cursor_execute", grab)
     try:
         assert c.get(f"/api/applications/{aid}", headers=h).status_code == 200

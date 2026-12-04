@@ -22,7 +22,7 @@ export default function RubricsPage() {
   const [error, setError] = useState("");
   const [kwDraft, setKwDraft] = useState<Record<number, string>>({});
 
-  useEffect(() => { if (job) { setCrit(job.criteria.map((c) => ({ ...c, keywords: [...(c.keywords || [])] }))); setDirty(false); setError(""); } }, [job?.job_id, job?.criteria]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (job) { setCrit(job.criteria.map((c) => ({ ...c, keywords: [...(c.keywords || [])] }))); setDirty(false); setError(""); } }, [job?.job_id, job?.criteria]);
   const total = useMemo(() => Math.round(crit.reduce((s, c) => s + Number(c.weight || 0), 0) * 10) / 10, [crit]);
   const ok = Math.abs(total - 100) <= 0.5;
   const locked = !!job?.rubric_locked;

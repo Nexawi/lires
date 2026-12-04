@@ -10,8 +10,8 @@ reportlab>=4.2
 requests>=2.32
 click>=8.1
 gunicorn>=22.0
-waitress==3.0.2  # backend server inside the desktop app (Windows)
+waitress==3.0.2
 pytest>=8.0
 python-dotenv>=1.0
 pytest-cov>=5
-tzdata>=2024.1  # IANA time zones for zoneinfo on Windows
+tzdata>=2024.1

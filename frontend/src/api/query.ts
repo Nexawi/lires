@@ -1,6 +1,3 @@
-/** Cached data layer (TanStack Query). Every API read goes through useApi so a page revisited within a minute
- * renders instantly from cache and refreshes in the background. The cache is cleared on sign-out and on a 401,
- * so nothing from one account can appear for the next person who signs in on the same PC. */
 import { QueryClient, useMutation, useQuery, useQueryClient, type Query, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 import { api, beforeSignOutRedirect } from "./client";
 
@@ -22,7 +19,6 @@ const fetcher = <T,>(path: string) => async () => (await api.get<T>(path)).data;
 
 type Interval<T> = number | false | ((data: T | undefined) => number | false);
 
-/** refetchInterval may depend on the data, e.g. poll only while the AI is still screening something. */
 export function useApi<T>(key: readonly unknown[], path: string,
                           opts: { enabled?: boolean; refetchInterval?: Interval<T> } = {}): UseQueryResult<T> {
   const ri = opts.refetchInterval;

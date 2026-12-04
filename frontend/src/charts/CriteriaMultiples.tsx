@@ -1,7 +1,6 @@
 import { RangeBar } from "../ui";
 import type { criteriaMatrix } from "./transforms";
 
-/** Small multiples: one reference-range row per criterion, every compared candidate as a series marker. */
 export function CriteriaMultiples({ rows, names }: { rows: ReturnType<typeof criteriaMatrix>; names: Record<number, string> }) {
   return (
     <ul className="flex flex-col divide-y divide-line">

@@ -1,4 +1,3 @@
-"""v2 platform: data model, migration, accounts, login, registration, verification and password reset."""
 import sqlite3
 from pathlib import Path
 
@@ -12,7 +11,6 @@ from tests.conftest import PASSWORD, token
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-# ---------------------------------------------------------------- Task 1: model + seed + migration
 def test_seed_has_companies_and_roles(client):
     with client.app.app_context():
         assert Company.query.count() == 3
@@ -51,25 +49,23 @@ def test_migration_backfills_v1_database(tmp_path):
         assert db.session.get(JobPosting, 1).company_id == demo.company_id
         mgr = db.session.get(User, 1)
         assert mgr.company_id == demo.company_id and mgr.email_verified is True
-        assert db.session.get(User, 2).company_id is None  # admin stays platform-level
+        assert db.session.get(User, 2).company_id is None
         from app.models import Candidate
         assert db.session.get(Candidate, 1).company_id == demo.company_id
         cols = {c["name"] for c in db.inspect(db.engine).get_columns("applications")}
         assert "cv_version" in cols
-        # idempotent: a second start does not create another demo company
         from app.migrations import migrate
         migrate(app)
         assert Company.query.filter_by(name="LIRES Demo Company").count() == 1
         db.session.remove()
 
 
-# ---------------------------------------------------------------- Task 3: accounts
-import re  # noqa: E402
+import re
 
-import pytest  # noqa: E402
+import pytest
 
-from app.models import Candidate, EmailOutbox, Notification  # noqa: E402
-from tests.conftest import build_app, cv_file, teardown  # noqa: E402
+from app.models import Candidate, EmailOutbox, Notification
+from tests.conftest import build_app, cv_file, teardown
 
 
 @pytest.fixture()
@@ -131,7 +127,7 @@ def test_register_duplicate_email_case_insensitive(fresh):
     assert r.status_code == 409
     with fresh.app.app_context():
         assert User.query.count() == n_users and Company.query.filter_by(name="Other Co").count() == 0
-    assert set(p.name for p in fresh.tmp.iterdir()) == files_before  # no stray CV file
+    assert set(p.name for p in fresh.tmp.iterdir()) == files_before
 
 
 def test_register_company_pending_cannot_open_jobs(fresh):
@@ -170,7 +166,7 @@ def test_verify_email_token(fresh, monkeypatch):
     _register(fresh, email="v@example.bh")
     assert fresh.post("/api/auth/verify-email", json={"token": "garbage"}).status_code == 400
     tok = _last_link(fresh, "v@example.bh", "/verify-email")
-    fresh.app.config["VERIFY_TTL_H"] = -1  # every token is now expired
+    fresh.app.config["VERIFY_TTL_H"] = -1
     assert fresh.post("/api/auth/verify-email", json={"token": tok}).status_code == 400
     fresh.app.config["VERIFY_TTL_H"] = 72
     assert fresh.post("/api/auth/verify-email", json={"token": tok}).status_code == 200
@@ -207,7 +203,6 @@ def test_login_returns_home_per_role(client):
     rec = login("recruiter@lires.bh")
     assert rec["home"] == "/analytics" and rec["user"]["company"]["name"] == "Gulf Tech Solutions"
     assert login("admin@lires.bh")["home"] == "/admin/companies"
-    # the v1 role selector is ignored: the role always comes from the account
     r = client.post("/api/auth/login", json={"email": "recruiter@lires.bh", "password": PASSWORD, "role": "admin"})
     assert r.status_code == 200 and r.json["user"]["role"] == "recruiter"
 
@@ -226,7 +221,6 @@ def test_candidate_cannot_use_staff_api(client):
 
 
 def test_database_url_pins_installed_psycopg2_driver(monkeypatch):
-    """SQLAlchemy 2.1 maps a bare postgresql:// URL to psycopg 3, which is not installed (requirements ship psycopg2)."""
     from app.config import _database_url
     for raw in ("postgres://u:p@h:6543/postgres", "postgresql://u:p@h:6543/postgres"):
         monkeypatch.setenv("DATABASE_URL", raw)

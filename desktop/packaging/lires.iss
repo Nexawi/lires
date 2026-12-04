@@ -1,12 +1,3 @@
-; LIRES installer - Inno Setup 6.3 or newer. Built by desktop\packaging\build.bat (do not run ISCC by hand
-; before build.bat has produced build\pyinstaller\dist\LIRES and build\MicrosoftEdgeWebview2Setup.exe).
-;
-; Installs LIRES for the current user (no administrator prompt) and, in this order after copying the files:
-;   1. the Microsoft Edge WebView2 Runtime, if it is missing (the engine of the LIRES window)
-;   2. Ollama, if it is missing and the option is ticked (downloaded from ollama.com)
-;   3. the AI model, if the option is ticked (LIRES.exe --prepare-model shows the download progress)
-; The user's data (%LOCALAPPDATA%\LIRES) is kept on uninstall unless the user chooses to delete it.
-
 #define AppVersion "1.0.0"
 #define Root "..\.."
 
@@ -49,7 +40,6 @@ Name: "{autodesktop}\LIRES"; Filename: "{app}\LIRES.exe"; Tasks: desktopicon
 Filename: "{app}\LIRES.exe"; Description: "Start LIRES"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-; stop a running LIRES (and the backend and Ollama it started) so its files can be removed
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM LIRES.exe /T /F"; Flags: runhidden; RunOnceId: "StopLIRES"
 
 [Code]
@@ -134,7 +124,6 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  // 1. the window engine
   if not WebView2Installed then
   begin
     SetStatus('Installing the Microsoft Edge WebView2 Runtime...');
@@ -142,7 +131,6 @@ begin
                 ewWaitUntilTerminated, ResultCode) then
       Log('The WebView2 installer could not be started');
   end;
-  // 2. the AI server
   if WizardIsTaskSelected('ollama') and OllamaDownloaded then
   begin
     SetStatus('Installing Ollama...');
@@ -150,7 +138,6 @@ begin
                 ewWaitUntilTerminated, ResultCode) then
       Log('The Ollama installer could not be started');
   end;
-  // 3. the AI model (LIRES shows the download progress in its own window)
   if WizardIsTaskSelected('aimodel') then
   begin
     SetStatus('Downloading the AI model... (see the LIRES window)');
@@ -173,3 +160,4 @@ begin
       DelTree(DataDir, True, True, True);
   end;
 end;
+

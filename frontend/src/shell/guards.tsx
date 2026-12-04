@@ -1,4 +1,3 @@
-/** Route guards: each role sees only its own area; anything else sends the person to their home page. */
 import { ReactNode } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import type { Role } from "../api/types";
@@ -10,7 +9,6 @@ import { AppShell } from "./AppShell";
 export const STAFF: Role[] = ["manager", "recruiter"];
 export const M: Role[] = ["manager"];
 
-/** Signed-in layout. Each role gets its own shell; anything outside a role's area sends them to their home. */
 export function AppLayout({ roles }: { roles: Role[] }) {
   const { user, loading, home } = useAuth();
   if (loading) return <div className="mx-auto max-w-[1320px] p-8"><PageSkeleton variant="dashboard" /></div>;

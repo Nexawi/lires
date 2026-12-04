@@ -1,4 +1,3 @@
-"""Regression tests for issues found in the code review (written before the fixes)."""
 import threading
 
 import pytest
@@ -17,7 +16,6 @@ def client(tmp_path):
 
     class Cfg(TestConfig):
         UPLOAD_DIR = tmp_path
-        # file DB = realistic concurrency; TEST_PG_SERVER runs it against a throwaway Postgres database instead
         SQLALCHEMY_DATABASE_URI = pg or f"sqlite:///{tmp_path / 'review.db'}"
 
     app = create_app(Cfg)
@@ -36,7 +34,6 @@ def login(client, email="recruiter@lires.bh"):
 
 
 def test_dedupe_keeps_application_when_same_person_applies_to_second_job(client):
-    """Bug: _dedupe deleted the temp candidate and the delete-orphan cascade also deleted the new application."""
     h = login(client)
     tariq = next(s for s in C if s[0] == "Tariq Mansoor")
     pdf = client.tmp / "tariq_again.pdf"
@@ -68,16 +65,13 @@ def test_duplicate_application_to_same_job_is_rejected_cleanly(client):
 
 
 def test_portal_applicant_name_is_not_overwritten_by_parser(client):
-    """v2 equivalent: the name a candidate typed at registration survives LLM parsing of their CV."""
     h = login(client, "candidate2@lires.bh")
     job = client.get("/api/me/jobs", headers=h).json["jobs"][0]
     assert client.post("/api/me/applications", headers=h, json={"job_id": job["job_id"]}).status_code == 201
     assert client.get("/api/me/profile", headers=h).json["profile"]["name"] == "Fatima Ali"
 
 
-
 def test_public_apply_is_rate_limited(client):
-    """v2 equivalent: applying is rate limited per account."""
     client.app.config["RATE_LIMIT_APPLY"] = (1, 600)
     h = login(client, "candidate2@lires.bh")
     jobs = client.get("/api/me/jobs", headers=h).json["jobs"]
@@ -85,9 +79,7 @@ def test_public_apply_is_rate_limited(client):
     assert codes == [201, 429]
 
 
-
 def test_stuck_processing_applications_are_requeued_on_startup(client, tmp_path):
-    """A server restart mid-evaluation left applications in 'processing' forever."""
     with client.app.app_context():
         a = Application.query.first()
         a.status, a.stage_note, a.finalized = "processing", "Reading the CV", False
@@ -101,7 +93,6 @@ def test_stuck_processing_applications_are_requeued_on_startup(client, tmp_path)
 
 
 def test_llm_usage_is_returned_per_call_not_shared(client):
-    """Token usage was read from a shared attribute → wrong numbers under concurrent workers."""
     from app.services.llm_engine import OllamaClient
     import inspect
     sig = inspect.signature(OllamaClient.chat_json)
@@ -111,7 +102,6 @@ def test_llm_usage_is_returned_per_call_not_shared(client):
 
 
 def test_sqlite_concurrent_writes_do_not_lock(client):
-    """Two background workers writing at once must not raise 'database is locked'."""
     errors = []
     app = client.app
 
@@ -122,7 +112,7 @@ def test_sqlite_concurrent_writes_do_not_lock(client):
                     a = Application.query.get(i)
                     a.notes = f"n{_}"
                     db.session.commit()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 errors.append(repr(e))
             finally:
                 db.session.remove()
@@ -134,11 +124,9 @@ def test_sqlite_concurrent_writes_do_not_lock(client):
 
 
 def test_settings_hide_database_host_from_recruiters(client):
-    # tightened in the production cleanup: system settings are now admin-only altogether
     assert client.get("/api/settings", headers=login(client)).status_code == 403
 
 
-# ---------------- findings from the code-review subagent ----------------
 def _upload(client, h, job_id, path, name):
     return client.post("/api/applications/upload", headers=h, content_type="multipart/form-data",
                        data={"job_id": str(job_id), "files": [(open(path, "rb"), name)]})
@@ -171,7 +159,6 @@ def test_c2_dedupe_preserves_existing_skills(client):
 
 
 def test_c2_portal_cannot_overwrite_existing_profile(client):
-    """v2 equivalent: a registered account using the same email as a company-held (verified) record never merges."""
     with client.app.app_context():
         held = Candidate.query.filter(Candidate.company_id.isnot(None)).first()
         held.email, held.verified = "candidate2@lires.bh", True
@@ -183,7 +170,6 @@ def test_c2_portal_cannot_overwrite_existing_profile(client):
     assert client.post("/api/me/applications", headers=h, json={"job_id": job["job_id"]}).status_code == 201
     with client.app.app_context():
         assert Candidate.query.get(held_id).name == held_name
-
 
 
 def test_i1_pdf_export_survives_markup_in_resume(client):
@@ -218,14 +204,12 @@ def test_i2_arabic_filename_is_accepted(client):
 
 
 def test_i7_portal_rejects_absurd_salary(client):
-    """v2 equivalent: absurd salaries are rejected on apply and on the candidate's profile."""
     h = login(client, "candidate2@lires.bh")
     job = client.get("/api/me/jobs", headers=h).json["jobs"][0]
     for bad in (-50, 5, 999999):
         assert client.post("/api/me/applications", headers=h,
                            json={"job_id": job["job_id"], "expected_salary": bad}).status_code == 400
         assert client.put("/api/me/profile", headers=h, json={"expected_salary": bad}).status_code == 400
-
 
 
 def test_i8_manager_cannot_force_delete_job_with_finalized_evaluations(client):
@@ -239,7 +223,7 @@ def test_csv_formula_injection_is_neutralised(client):
     import csv
     import io
     row = next(csv.reader(io.StringIO(_csv([["=HYPERLINK(\"http://x\")", "+1", "ok", -3.5]]).decode("utf-8-sig"))))
-    assert row == ["'=HYPERLINK(\"http://x\")", "'+1", "ok", "-3.5"]  # numbers are untouched
+    assert row == ["'=HYPERLINK(\"http://x\")", "'+1", "ok", "-3.5"]
 
 
 def test_unknown_api_route_returns_json_404(client):

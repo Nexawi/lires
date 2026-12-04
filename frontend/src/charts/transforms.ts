@@ -1,11 +1,9 @@
-/** Pure data shaping for the benchmark charts, kept apart from rendering so it can be tested. */
 import type { CompareResponse } from "../api/types";
 import { poolStats } from "../lib/stats";
 
 export type SeriesIndex = 1 | 2 | 3 | 4;
 const series = (i: number) => (i + 1) as SeriesIndex;
 
-/** Every scored applicant as a dot on 0–100; the selected ones carry their series (in selection order). */
 export function toStrip(rows: { id: number; score: number | null }[], highlight: number[]) {
   const scored = rows.filter((r): r is { id: number; score: number } => typeof r.score === "number");
   const points = scored.map((r) => {
@@ -15,7 +13,6 @@ export function toStrip(rows: { id: number; score: number | null }[], highlight:
   return { points, stats: poolStats(scored.map((r) => r.score)) };
 }
 
-/** One row per criterion (heaviest first): the pool's middle half and each compared candidate's score. */
 export function criteriaMatrix(compare: CompareResponse) {
   const order: { name: string; weight: number }[] = [];
   for (const a of compare.items) for (const c of a.evaluation?.criteria ?? []) {
@@ -31,7 +28,6 @@ export function criteriaMatrix(compare: CompareResponse) {
   });
 }
 
-/** Score (x) against expected salary (y). Rows without a score or a salary can't be placed and are counted. */
 export function carScatter(rows: { id: number; score: number | null; expected_salary: number | null; car: number | null }[]) {
   const points: { id: number; x: number; y: number; car: number }[] = [];
   let skipped = 0;
@@ -42,8 +38,6 @@ export function carScatter(rows: { id: number; score: number | null; expected_sa
   return { points, skipped };
 }
 
-/** The pipeline flows (stage → stage, count) as a Sankey graph: each stage named once, links by node index.
- * A node's value is what flows through it (into it, or out of it for the first stage). */
 export function toSankey(flow: { source: string; target: string; value: number }[]) {
   const nodes: { name: string; value: number }[] = [];
   const at = (name: string) => {

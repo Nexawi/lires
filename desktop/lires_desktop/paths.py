@@ -1,16 +1,10 @@
-"""Where LIRES finds its files, both when run from the source folder and when installed (PyInstaller build).
-
-Installed:  program files are read-only (sys._MEIPASS); everything LIRES writes lives in %LOCALAPPDATA%\\LIRES.
-Source:     the repository layout is used as before (backend\\.env, backend\\uploads, desktop\\logs).
-LIRES_HOME overrides the data folder in both modes.
-"""
 from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # repository root when running from source
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def is_frozen() -> bool:

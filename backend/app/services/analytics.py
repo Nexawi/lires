@@ -1,4 +1,3 @@
-"""Recruitment analytics & business intelligence (FR-10, Report §2.3.5, §5.2.7)."""
 from __future__ import annotations
 
 import statistics
@@ -29,7 +28,7 @@ def _weekly(apps, weeks: int = 8) -> list[dict]:
     from datetime import timedelta
     from ..models import utcnow
     today = utcnow().date()
-    start = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)  # Monday, `weeks` weeks ago
+    start = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)
     rows = []
     for i in range(weeks):
         lo = start + timedelta(weeks=i)
@@ -57,7 +56,6 @@ STAGE_NAMES = {"evaluated": "Waiting for review", "shortlisted": "Shortlisted", 
 
 
 def _flow(apps) -> list[dict]:
-    """The pipeline as flows for a Sankey diagram: applied → scored (or not) → against the job's pass mark → stage now."""
     from collections import Counter
     links: Counter = Counter()
     for a in apps:
@@ -74,7 +72,6 @@ def _flow(apps) -> list[dict]:
 
 
 def _overview(all_jobs, company_id: int, weekly: list[dict]) -> dict:
-    """The recruiter Overview: three figures and the oldest applications still waiting for a review."""
     from datetime import timedelta
     from ..models import ACTIVE_INTERVIEW, Interview, iso, utcnow
     from .pool import pool_scores, pool_stats, range_counts
@@ -104,7 +101,6 @@ def _overview(all_jobs, company_id: int, weekly: list[dict]) -> dict:
 
 
 def candidate_dashboard(cand, bench) -> dict:
-    """The candidate's own analytics (design §5.8): no rank, CAR or anything about other candidates."""
     from collections import Counter
     from ..models import ACTIVE_INTERVIEW, utcnow
     from .candidate_view import _stage, completeness, interview_view
@@ -137,8 +133,6 @@ def candidate_dashboard(cand, bench) -> dict:
 
 
 def dashboard(job: JobPosting | None, company_id: int) -> dict:
-    """Company dashboard. Every query is restricted to `company_id` (v2 tenant isolation)."""
-    # every company job with its applications, in one round of queries (each lazy load is a Supabase round trip)
     all_jobs = (JobPosting.query.filter(JobPosting.company_id == company_id)
                 .options(selectinload(JobPosting.applications)).order_by(JobPosting.created_at.desc()).all())
     q = Application.query.filter(Application.job_id.in_([j.job_id for j in all_jobs]))
@@ -168,7 +162,6 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
         "in_interview": sum(1 for a in apps if a.status in ("interview", "shortlisted", "hired")),
     }
 
-    # non-overlapping buckets: [0,40], (40,60], (60,75], (75,90], (90,100]
     distribution = [{"range": label, "count": sum(1 for s in scores if (lo < s <= hi) or (lo == 0 and s <= hi))}
                     for lo, hi, label in BUCKETS]
 
@@ -182,7 +175,6 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
     ]
     funnel = [{"stage": s, "hint": h, "count": c, "pct": round(100 * c / n, 1)} for s, h, c in funnel_counts]
 
-    # skills heatmap vs market
     jobs = [job] if job else all_jobs
     weight_by_skill: dict[str, float] = {}
     for j in jobs:
@@ -200,7 +192,6 @@ def dashboard(job: JobPosting | None, company_id: int) -> dict:
     for sk, w in sorted(weight_by_skill.items(), key=lambda kv: -kv[1])[:10]:
         vals = profiles.get(sk, [])
         prevalence = len(vals) / (len(cand_ids) or 1)
-        # batch proficiency counts non-holders as 0-weighted: avg among holders scaled by prevalence
         batch_avg = round(statistics.mean(vals) * (0.55 + 0.45 * prevalence), 1) if vals else 0.0
         m_score, m_prev = SKILL_MARKET.get(sk, (62, 0.25))
         delta = round(batch_avg - m_score, 1)

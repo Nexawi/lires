@@ -29,7 +29,6 @@ function Result({ label, value, note }: { label: string; value: ReactNode; note:
   );
 }
 
-/** Insights: how the hiring is going, for one job or the whole company. Person-to-person comparison is in Benchmarks. */
 export default function InsightsPage() {
   const { job, jobs, loaded, setJobId } = useBatch();
   const [sp, setSp] = useSearchParams();

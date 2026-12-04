@@ -4,7 +4,6 @@ import { queryClient, useApi } from "../api/query";
 import type { Job } from "../api/types";
 import { useAuth } from "./auth";
 
-/** The job in focus across Applicants, Benchmarks, Add CVs, etc. Jobs come from the shared cache. */
 interface BatchCtx { jobs: Job[]; job: Job | null; loaded: boolean; setJobId: (id: number) => void; reload: () => Promise<void>; }
 const Ctx = createContext<BatchCtx>(null as unknown as BatchCtx);
 const KEY = "lires.activeJob";
@@ -20,7 +19,7 @@ export function BatchProvider({ children }: { children: ReactNode }) {
 
   const setJobId = (id: number) => {
     setJobIdState(id);
-    try { localStorage.setItem(KEY, String(id)); } catch { /* ignore */ }
+    try { localStorage.setItem(KEY, String(id)); } catch {  }
   };
   const reload = useCallback(() => queryClient.invalidateQueries({ queryKey: keys.jobs() }), []);
 

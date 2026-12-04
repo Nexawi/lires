@@ -1,6 +1,3 @@
-"""Checks the PyInstaller build itself. Runs only when LIRES_FROZEN_EXE points at the built LIRES executable:
-    LIRES_FROZEN_EXE=build/pyinstaller/dist/LIRES/LIRES python -m pytest desktop/tests/test_frozen_smoke.py -q
-The build must include build/defaults/default.env containing OLLAMA_URL=http://127.0.0.1:9 and LIRES_PORT=5073."""
 import json
 import os
 import subprocess
@@ -63,4 +60,4 @@ def test_frozen_first_run_copies_env(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "LIRES_PORT=5073" in (home / ".env").read_text()
     assert "LIRES is running at http://localhost:5073" in r.stdout
-    assert (home / "lires.db").exists()  # no DATABASE_URL in the bundled .env → local database in the data folder
+    assert (home / "lires.db").exists()

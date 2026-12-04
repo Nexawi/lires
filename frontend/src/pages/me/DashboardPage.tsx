@@ -11,7 +11,6 @@ import { useMyApplications } from "./shared";
 
 type UpcomingIv = Interview & { job_title: string; company_name: string; application_id: number };
 
-/** The candidate's home: the one thing to do next and the latest applications. Nothing else. */
 export default function DashboardPage() {
   const { user } = useAuth();
   const nav = useNavigate();

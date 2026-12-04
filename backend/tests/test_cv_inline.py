@@ -1,4 +1,3 @@
-"""Inline CV responses for the in-app CV viewer (frontend redesign, Task 2)."""
 from pathlib import Path
 
 import pytest
@@ -7,7 +6,7 @@ from app.extensions import db
 from app.models import Application, Candidate, JobPosting, User
 from tests.conftest import build_app, teardown, token
 
-RECRUITER = "h.aali@lires.bh"          # Gulf Tech
+RECRUITER = "h.aali@lires.bh"
 CANDIDATE = "candidate2@lires.bh"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -20,7 +19,6 @@ def c(tmp_path_factory):
 
 
 def _company_candidate(c, own: bool = True) -> int:
-    """A candidate with a CV file who applied to the recruiter's company (own) or only to another company."""
     with c.app.app_context():
         rec = User.query.filter_by(email=RECRUITER).one()
         q = Application.query.join(JobPosting).join(Candidate).filter(Candidate.resume_path.isnot(None))
@@ -38,7 +36,7 @@ def test_candidate_cv_inline_pdf(c):
     assert r.headers["Content-Disposition"].startswith("inline")
     assert r.headers["Content-Type"].startswith("application/pdf")
     assert r.headers["X-Content-Type-Options"] == "nosniff"
-    assert r.headers["Cache-Control"] == "no-store"  # a browser cache does not key on Authorization (shared PC)
+    assert r.headers["Cache-Control"] == "no-store"
 
 
 def test_cv_default_still_attachment(c):

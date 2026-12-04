@@ -1,7 +1,3 @@
-"""Applicant-pool reference ranges: the middle half of a job's scores is the pool's "normal range".
-
-Same rule as the frontend's lib/stats.ts poolStats (quartiles by linear interpolation, one decimal rounded half up,
-no range below four values), so a count made here always matches the bars drawn in the browser."""
 import math
 
 MIN_POOL = 4
@@ -25,19 +21,16 @@ def pool_stats(values) -> dict | None:
 
 
 def pool_scores(applications) -> list[float]:
-    """Scores that make up a job's pool: scored applications the candidate has not withdrawn."""
     return [a.suitability_score for a in applications if a.suitability_score is not None and a.status != "withdrawn"]
 
 
 def range_counts(scores: list[float], stats: dict | None) -> tuple[int, int]:
-    """(in range, above range) counts for the pool."""
     if not stats:
         return 0, 0
     return (sum(1 for s in scores if stats["p25"] <= s <= stats["p75"]), sum(1 for s in scores if s > stats["p75"]))
 
 
 def criteria_rows(raw) -> list[dict]:
-    """Well-formed criterion rows only: one bad evaluation must not break every comparison in the company."""
     if not isinstance(raw, list):
         return []
     return [c for c in raw if isinstance(c, dict) and isinstance(c.get("name"), str)
@@ -45,7 +38,6 @@ def criteria_rows(raw) -> list[dict]:
 
 
 def job_pool(job) -> dict:
-    """Everything the charts need about a job's pool, from applications already loaded with the job."""
     peers = [a for a in job.applications if a.suitability_score is not None and a.status != "withdrawn"]
     criteria: dict[str, list[float]] = {}
     for a in peers:

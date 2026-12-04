@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const session = useCallback((data: { access_token: string; user: User; home: string }) => {
-    runBeforeSignOut();  // a new account starts with an empty data cache
+    runBeforeSignOut();
     tokenStore.set(data.access_token);
     setUser(data.user);
     return { user: data.user, home: data.home || homeFor(data.user) };

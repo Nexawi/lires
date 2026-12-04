@@ -1,8 +1,3 @@
-"""Eager-loading options for list endpoints (frontend redesign, Task 1).
-
-Serialising an Application touches its candidate (and skills), job, uploader and report. Loaded lazily that is one
-query per row per relationship, and every query is a network round trip to Supabase. These options load them in a
-fixed number of queries whatever the number of rows."""
 from sqlalchemy.orm import joinedload, selectinload
 
 from ..models import Application, Candidate, EvaluationReport

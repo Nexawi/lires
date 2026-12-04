@@ -1,7 +1,3 @@
-# PyInstaller build of the LIRES desktop app (one folder, no console window).
-#   pyinstaller --noconfirm --clean --distpath build/pyinstaller/dist --workpath build/pyinstaller/work desktop/packaging/lires.spec
-# Run from the repository root after `npm run build` (frontend/dist) and, for the installer, after build.bat has
-# staged build/defaults (the .env and uploaded CVs copied to the user's data folder on first start).
 import sys
 from pathlib import Path
 

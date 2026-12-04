@@ -1,4 +1,3 @@
-"""v2: in-app notifications, SMTP/outbox mailer and calendar invites."""
 import time
 from datetime import datetime
 
@@ -87,7 +86,7 @@ def test_notify_writes_rows_and_respects_email_pref(fresh):
         before = EmailOutbox.query.count()
         notify([a, b], "test", "Hello", "Body", "/me")
         assert Notification.query.filter_by(type="test").count() == 2
-        assert EmailOutbox.query.count() == before + 1  # b opted out of email
+        assert EmailOutbox.query.count() == before + 1
 
 
 def test_notifications_api_is_per_user(fresh):
@@ -103,7 +102,6 @@ def test_notifications_api_is_per_user(fresh):
     assert fresh.get("/api/notifications/unread-count", headers=hb).json["unread"] >= 1
     r = fresh.post("/api/notifications/read", json={"all": True}, headers=hb)
     assert r.json["unread"] == 0
-    # marking someone else's notification ids does nothing
     nid = fresh.get("/api/notifications", headers=ha).json["items"][0]["notification_id"]
     fresh.post("/api/notifications/read", json={"ids": [nid]}, headers=hb)
     assert fresh.get("/api/notifications/unread-count", headers=ha).json["unread"] >= 1

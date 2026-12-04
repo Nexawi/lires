@@ -1,4 +1,3 @@
-"""Company profile (company staff) and platform administration: approving companies, the email outbox (v2)."""
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import current_user
 
@@ -39,12 +38,11 @@ def put_company():
         setattr(c, f, val)
     if "description" in b:
         c.description = (str(b["description"] or "")[:4000]) or None
-    db.session.commit()  # status is never editable here: only the platform admin approves or suspends
+    db.session.commit()
     audit("company.updated", "company", c.company_id, current_user.user_id, fields=list(b))
     return jsonify(company=c.to_dict())
 
 
-# ---------------- platform admin ----------------
 def _admin_row(c: Company) -> dict:
     jobs = JobPosting.query.filter_by(company_id=c.company_id)
     return {**c.to_dict(),

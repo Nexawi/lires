@@ -1,6 +1,5 @@
 import { onsetIndex } from "../lib/stats";
 
-/** A small trend line with the latest sharp change (more than ±50 % week on week) marked by a ring. */
 export function Sparkline({ values, labels, label, width = 112, height = 32 }: {
   values: number[]; labels?: string[]; label: string; width?: number; height?: number;
 }) {

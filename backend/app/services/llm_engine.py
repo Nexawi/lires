@@ -1,12 +1,3 @@
-"""LLMEngine — the AI service class from the LIRES class diagram (Report §4.3).
-
-Primary engine: a local Llama 3 model served by Ollama (structured JSON output via `format`).
-Fallback engine: a deterministic heuristic analyser, used when Ollama is unreachable so the
-system keeps working in demos/tests (configurable with LLM_FALLBACK).
-
-All LLM output is validated and normalised before it is stored (Report §5.1.2), and the final
-suitability score is always recomputed by the backend from rubric weights (Report §5.2.4).
-"""
 from __future__ import annotations
 
 import hashlib
@@ -26,9 +17,6 @@ EDU_LEVELS = ["none", "diploma", "bachelor", "master", "phd"]
 EDU_SCORE = {"none": 30, "diploma": 55, "bachelor": 75, "master": 90, "phd": 100}
 MAX_CHARS = 12000
 
-# --------------------------------------------------------------------------------------
-# JSON schemas handed to Ollama's structured-output `format` parameter
-# --------------------------------------------------------------------------------------
 PROFILE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -48,7 +36,7 @@ PROFILE_SCHEMA = {
             "required": ["name", "proficiency"]}},
         "certifications": {"type": "array", "items": {"type": "string"}},
         "languages": {"type": "array", "items": {"type": "string"}},
-        "expected_salary_bhd": {"type": "number"},  # 0 = not stated (union types are not portable across Ollama versions)
+        "expected_salary_bhd": {"type": "number"},
         "summary": {"type": "string"},
     },
     "required": ["name", "current_title", "years_experience", "highest_education_level", "skills", "summary"],
@@ -82,9 +70,6 @@ SYSTEM_PROMPT = (
 )
 
 
-# --------------------------------------------------------------------------------------
-# Helpers
-# --------------------------------------------------------------------------------------
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE_RE = re.compile(r"(\+?\d[\d\s().-]{7,}\d)")
 CITIES = ["Manama", "Riffa", "Muharraq", "Isa Town", "Hamad Town", "Sitra", "Juffair", "Seef", "Al Hidd",
@@ -93,7 +78,6 @@ CITIES = ["Manama", "Riffa", "Muharraq", "Isa Town", "Hamad Town", "Sitra", "Juf
 
 
 def redact(text: str) -> str:
-    """Data minimisation (Report §5.2.8): strip direct identifiers before text leaves the backend."""
     text = EMAIL_RE.sub("[email]", text)
     return PHONE_RE.sub(lambda m: "[phone]" if sum(c.isdigit() for c in m.group()) >= 8 else m.group(), text)
 
@@ -148,9 +132,6 @@ def recommendation_for(score: float, threshold: float) -> dict:
             "level": "decline"}
 
 
-# --------------------------------------------------------------------------------------
-# Ollama client
-# --------------------------------------------------------------------------------------
 class LLMUnavailable(Exception):
     pass
 
@@ -167,12 +148,11 @@ class OllamaClient:
             base = self.model.split(":")[0]
             present = any(m == self.model or m.split(":")[0] == base for m in models)
             return {"reachable": True, "model": self.model, "model_available": present, "models": models}
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return {"reachable": False, "model": self.model, "model_available": False, "models": [],
                     "error": exc.__class__.__name__}
 
     def chat_json(self, user_prompt: str, schema: dict) -> tuple[dict, dict]:
-        """Returns (parsed_json, usage). Usage is returned per call — the client is shared by worker threads."""
         payload = {
             "model": self.model, "stream": False, "format": schema,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}],
@@ -180,7 +160,7 @@ class OllamaClient:
         }
         try:
             r = requests.post(f"{self.url}/api/chat", json=payload, timeout=self.timeout)
-            if r.status_code == 400:  # older Ollama without JSON-schema support → plain JSON mode
+            if r.status_code == 400:
                 payload["format"] = "json"
                 r = requests.post(f"{self.url}/api/chat", json=payload, timeout=self.timeout)
             r.raise_for_status()
@@ -198,13 +178,9 @@ class OllamaClient:
             raise ValueError("LLM returned non-JSON output")
 
 
-# --------------------------------------------------------------------------------------
-# Heuristic engine (deterministic fallback)
-# --------------------------------------------------------------------------------------
 class HeuristicEngine:
     name = "LIRES Heuristic Engine v1"
 
-    # ---- resume parsing ----
     def parse_resume(self, text: str) -> dict:
         lines = [l.strip() for l in text.splitlines() if l.strip()]
         contacts = extract_contacts(text)
@@ -310,7 +286,7 @@ class HeuristicEngine:
             m = re.search(r"([\d,]{3,7})\s*(?:BHD|BD)\b", text)
         if m:
             val = float(m.group(1).replace(",", ""))
-            if val > 20000:  # annual figure → monthly
+            if val > 20000:
                 val = val / 12
             return round(val, 0) if 150 <= val <= 20000 else None
         return None
@@ -342,7 +318,6 @@ class HeuristicEngine:
         long = [l for l in lines if len(l) > 80]
         return (long[0] if long else " ".join(lines[1:4]))[:500]
 
-    # ---- evaluation ----
     def evaluate(self, profile: dict, text: str, job: dict) -> dict:
         crit_out = []
         years = float(profile.get("years_experience") or 0)
@@ -360,7 +335,7 @@ class HeuristicEngine:
             missing = [k for k in kws if k not in matched]
             coverage = (len(direct) + 0.7 * len(implied)) / len(kws) if kws else 0.5
             depth = sum(find_skills(text).get(canonicalize(k), 0) for k in matched)
-            jitter = ((seed >> (idx * 3)) % 7) - 3  # ±3 deterministic spread for realism
+            jitter = ((seed >> (idx * 3)) % 7) - 3
 
             if kind == "experience":
                 ratio = years / min_exp if min_exp else min(1.0, years / 5)
@@ -417,9 +392,6 @@ class HeuristicEngine:
                 "interview_questions": questions}
 
 
-# --------------------------------------------------------------------------------------
-# Facade used by the pipeline
-# --------------------------------------------------------------------------------------
 @dataclass
 class EngineResult:
     data: dict
@@ -433,7 +405,7 @@ class LLMEngine:
                                    cfg["LLM_TEMPERATURE"])
         self.fallback_enabled = cfg["LLM_FALLBACK"]
         self.heuristic = HeuristicEngine()
-        self._down_until = 0.0  # circuit breaker so a dead Ollama doesn't slow every request
+        self._down_until = 0.0
 
     @property
     def model_label(self):
@@ -455,7 +427,6 @@ class LLMEngine:
             self._down_until = time.time() + 30
             raise
 
-    # ---- FR-02 semantic resume parsing ----
     def parse_resume(self, text: str) -> EngineResult:
         contacts = extract_contacts(text)
         heur = self.heuristic.parse_resume(text)
@@ -470,13 +441,12 @@ class LLMEngine:
             raw, usage = self._call(prompt, PROFILE_SCHEMA)
             profile = self._validate_profile(raw, heur)
             return EngineResult({**profile, **contacts}, self.model_label, usage)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not self.fallback_enabled:
                 raise
             log.info("parse_resume fallback to heuristic: %s", exc)
             return EngineResult(heur, self.heuristic.name, {})
 
-    # ---- FR-04 semantic suitability evaluation ----
     def evaluate(self, profile: dict, text: str, job: dict) -> EngineResult:
         heur = self.heuristic.evaluate(profile, text, job)
         rubric = "\n".join(
@@ -498,21 +468,18 @@ class LLMEngine:
         try:
             raw, usage = self._call(prompt, EVAL_SCHEMA)
             return EngineResult(self._validate_eval(raw, heur, job), self.model_label, usage)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not self.fallback_enabled:
                 raise
             log.info("evaluate fallback to heuristic: %s", exc)
             return EngineResult(heur, self.heuristic.name, {})
 
-    # ---- Class-diagram method: computeCostToAbilityRatio() ----
     @staticmethod
     def compute_cost_to_ability_ratio(expected_salary: float | None, suitability: float | None) -> float | None:
-        """Cost-to-Ability Ratio = Expected Salary (BHD) ÷ Weighted Suitability Score (0–100). Lower is better."""
         if not expected_salary or not suitability or suitability <= 0:
             return None
         return round(float(expected_salary) / float(suitability), 2)
 
-    # ---- validation of LLM output ----
     @staticmethod
     def _validate_profile(raw: dict, heur: dict) -> dict:
         if not isinstance(raw, dict):
@@ -539,7 +506,7 @@ class LLMEngine:
                 nm = canonicalize(str(s["name"]))
                 skills[nm] = {"name": nm, "proficiency": round(clamp(s.get("proficiency", 60)), 0),
                               "years": s.get("years") if isinstance(s.get("years"), (int, float)) else None}
-        for s in heur.get("skills", []):  # keep keyword-detected skills the model may have skipped
+        for s in heur.get("skills", []):
             skills.setdefault(s["name"], s)
         out["skills"] = list(skills.values())[:40]
         sal = raw.get("expected_salary_bhd")
@@ -556,7 +523,7 @@ class LLMEngine:
         criteria = []
         for rc in job.get("criteria") or []:
             got = by_name.get(rc["name"].strip().lower())
-            if got is None:  # model skipped a rubric line → heuristic value keeps rubric complete
+            if got is None:
                 criteria.append({**heur_by[rc["name"]], "source": "heuristic"})
                 continue
             criteria.append({

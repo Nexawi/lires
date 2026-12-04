@@ -1,5 +1,3 @@
-"""Resume upload, candidate evaluation/ranking, comparison and candidate data management
-(FR-01, FR-02, FR-04..FR-07, FR-12; UC-01, UC-03, UC-04, UC-08)."""
 from pathlib import Path
 
 from flask import Blueprint, Response, current_app, jsonify, request
@@ -119,7 +117,7 @@ def leaderboard():
     }.get(sort, [Application.rank.asc()])
     q = q.order_by(*order).options(*application_row_options())
     items = q.all()
-    if a.get("edu"):  # education minimum filter (level order)
+    if a.get("edu"):
         from ..services.llm_engine import EDU_LEVELS
         need = EDU_LEVELS.index(a["edu"]) if a["edu"] in EDU_LEVELS else 0
         items = [x for x in items if EDU_LEVELS.index(
@@ -129,7 +127,7 @@ def leaderboard():
     page, per = max(1, qint("page", 1)), max(1, min(200, qint("per_page", 25)))
     page_items = items[(page - 1) * per: page * per]
     pool = None
-    if job_id is not None:  # the whole job's pool, whatever the filters: the reference range for the score bars
+    if job_id is not None:
         pool = [s for (s,) in scope_company(db.session.query(Application.suitability_score), Application).filter(
             Application.job_id == job_id, Application.suitability_score.isnot(None),
             Application.status != "withdrawn")]
@@ -140,7 +138,7 @@ def leaderboard():
 @bp.get("/applications/poll")
 @roles(*STAFF)
 def poll():
-    ids = [int(i) for i in (request.args.get("ids") or "").split(",") if i.strip().isdigit()][:200]  # noqa
+    ids = [int(i) for i in (request.args.get("ids") or "").split(",") if i.strip().isdigit()][:200]
     apps = scope_company(Application.query.filter(Application.application_id.in_(ids)), Application).all() if ids else []
     return jsonify(items=[{"application_id": x.application_id, "status": x.status, "stage_note": x.stage_note,
                            "suitability_score": x.suitability_score, "rank": x.rank, "error": x.error,
@@ -295,7 +293,6 @@ def export_leaderboard():
                     headers=download_headers("LIRES_leaderboard.csv"))
 
 
-# ---------------- Comparison (FR-06 local, FR-07 organisational, FR-08 market) ----------------
 def _compare_apps():
     ids = request.args.get("ids") or ",".join(str(i) for i in (request.get_json(silent=True) or {}).get("ids", []))
     id_list = [int(i) for i in ids.split(",") if i.strip().isdigit()][:4]
@@ -315,7 +312,7 @@ def compare():
     if len(apps) < 2:
         return err("Select at least two evaluated candidates to compare")
     svc = _bench()
-    cache = warm_benchmark_cache(apps, svc)  # company and market lookups shared by all compared candidates
+    cache = warm_benchmark_cache(apps, svc)
     out = []
     for a in apps:
         d = a.to_dict()
@@ -341,7 +338,6 @@ def compare_export():
                     headers=download_headers("LIRES_comparison.csv"))
 
 
-# ---------------- Candidate profile verification & data rights ----------------
 @bp.get("/candidates")
 @roles(*STAFF)
 def list_candidates():
@@ -356,7 +352,6 @@ def list_candidates():
 
 
 def _company_apps(c: Candidate, cid: int) -> list[Application]:
-    """A registered candidate may apply to several companies; each company sees only its own applications."""
     return [a for a in c.applications if a.job and a.job.company_id == cid]
 
 
@@ -371,7 +366,6 @@ def get_candidate(cid):
 @bp.put("/candidates/<int:cid>")
 @roles(*STAFF)
 def update_candidate(cid):
-    """HR verification of the LLM-parsed profile; edited skills are stored with source='manual'."""
     c = get_scoped_or_404(Candidate, cid)
     if c.user_id is not None:
         return err("Registered candidates manage their own profile. Their parsed profile comes from their CV.", 403)
@@ -402,14 +396,14 @@ def update_candidate(cid):
                 continue
             raw = s.get("proficiency_level")
             try:
-                lvl = 60.0 if raw in (None, "") else max(0.0, min(100.0, float(raw)))  # 0 stays 0
+                lvl = 60.0 if raw in (None, "") else max(0.0, min(100.0, float(raw)))
             except (TypeError, ValueError):
                 return err(f"Invalid proficiency for {nm}")
             cleaned.append((nm, lvl, s.get("years")))
         for nm, lvl, yrs in cleaned:
             c.skills.append(SkillProfile(skill_name=cut(nm, 120), proficiency_level=lvl,
                                          years=yrs if isinstance(yrs, (int, float)) else None, source="manual"))
-        pdj["skills"] = [{"name": nm, "proficiency": lvl} for nm, lvl, _ in cleaned]  # order preserved
+        pdj["skills"] = [{"name": nm, "proficiency": lvl} for nm, lvl, _ in cleaned]
     pdj.update({k: getattr(c, k) for k in ("name", "location", "current_title", "years_experience")})
     pdj["expected_salary_bhd"] = c.expected_salary
     c.parsed_data_json = pdj
@@ -427,9 +421,8 @@ def update_candidate(cid):
 @bp.delete("/candidates/<int:cid>")
 @roles(*MANAGERS)
 def erase_candidate(cid):
-    """Right to erasure (NFR-09, PDPL/GDPR): removes file, profile, skills, applications and reports."""
     c = get_scoped_or_404(Candidate, cid)
-    if c.user_id is not None:  # the person's account is theirs: remove only this company's (non-finalized) applications
+    if c.user_id is not None:
         mine = _company_apps(c, company_id())
         gone = [a for a in mine if not a.finalized]
         jobs = {a.job_id for a in gone}

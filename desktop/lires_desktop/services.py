@@ -1,4 +1,3 @@
-"""Starting and stopping what LIRES needs: Ollama (and the AI model), the interface build (source only) and the backend."""
 from __future__ import annotations
 
 import json
@@ -23,15 +22,13 @@ ROOT = paths.ROOT
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 log = logging.getLogger("lires.desktop")
-# Ollama sends nothing while it verifies a finished download (about 4.9 GB): allow a long quiet read
 PULL_READ_TIMEOUT = 300
 
 WINDOWS = os.name == "nt"
-NO_WINDOW = 0x08000000 if WINDOWS else 0          # CREATE_NO_WINDOW: no console pops up for child processes
-NEW_GROUP = 0x00000200 if WINDOWS else 0          # CREATE_NEW_PROCESS_GROUP
+NO_WINDOW = 0x08000000 if WINDOWS else 0
+NEW_GROUP = 0x00000200 if WINDOWS else 0
 
 def backend_python() -> str:
-    """The backend's virtual-environment Python (python.exe, not pythonw, so its output reaches the log)."""
     for rel in ((".venv", "Scripts", "python.exe"), (".venv", "bin", "python"), ("venv", "Scripts", "python.exe"),
                 ("venv", "bin", "python")):
         p = BACKEND.joinpath(*rel)
@@ -44,7 +41,6 @@ def backend_python() -> str:
 
 
 def serve_command(port: int) -> list[str]:
-    """The backend child process: the installed LIRES.exe itself, or launcher.py in the backend's Python."""
     if paths.is_frozen():
         return [sys.executable, "--serve", "--port", str(port)]
     return [backend_python(), str(ROOT / "desktop" / "launcher.py"), "--serve", "--port", str(port)]
@@ -62,7 +58,7 @@ def find_ollama() -> str | None:
     exe = shutil.which("ollama")
     if exe:
         return exe
-    if WINDOWS:  # the Ollama installer puts it here and may not add it to PATH for this session
+    if WINDOWS:
         candidates = []
         if os.getenv("LOCALAPPDATA"):
             candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ollama" / "ollama.exe")
@@ -75,7 +71,6 @@ def find_ollama() -> str | None:
 
 
 def kill_tree(proc: subprocess.Popen | None, name: str) -> None:
-    """Stop a process and everything it started (Ollama and the backend both start helper processes)."""
     if proc is None or proc.poll() is not None:
         return
     log.info("stopping %s (pid %s)", name, proc.pid)
@@ -90,11 +85,10 @@ def kill_tree(proc: subprocess.Popen | None, name: str) -> None:
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=10)
-    except Exception as e:  # never let shutdown fail half-way
+    except Exception as e:
         log.warning("could not stop %s cleanly: %s", name, e)
 
 
-# ------------------------------------------------------------------------------------------------------------- services
 class Services:
     def __init__(self, status=lambda msg: None):
         self.env = read_env()
@@ -104,7 +98,7 @@ class Services:
         self.stop_ollama = (self.env.get("DESKTOP_STOP_OLLAMA") or "always").lower()
         self.model = (self.env.get("OLLAMA_MODEL") or os.getenv("OLLAMA_MODEL") or "llama3.1:8b").strip()
         self.ollama_ready = False
-        self._pull = None  # the open model-download stream (closed by stop_all)
+        self._pull = None
         self.status = status
         self.backend: subprocess.Popen | None = None
         self.ollama: subprocess.Popen | None = None
@@ -114,7 +108,7 @@ class Services:
         self._lock = threading.Lock()
 
     def _spawn(self, args: list[str], cwd: Path, logname: str, env: dict | None = None) -> subprocess.Popen:
-        if self._stopped:  # the window was closed while LIRES was still starting
+        if self._stopped:
             raise RuntimeError("Start-up cancelled")
         paths.logs_dir().mkdir(parents=True, exist_ok=True)
         out = open(paths.logs_dir() / logname, "a", encoding="utf-8", errors="replace")
@@ -124,7 +118,6 @@ class Services:
                                 stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | NEW_GROUP,
                                 start_new_session=not WINDOWS)
 
-    # 1. Ollama
     def start_ollama(self) -> str:
         if http_json(self.ollama_url + "/api/tags") is not None:
             self.ollama_was_running = True
@@ -154,7 +147,6 @@ class Services:
         log.warning("Ollama did not start; see logs/ollama.log")
         return "Ollama could not start: CVs will be scored by the rule-based backup"
 
-    # 1b. AI model
     WARN_NO_AI = "AI server not available: CVs will be scored by the rule-based backup"
     WARN_FAILED = "AI model could not be downloaded: CVs will be scored by the rule-based backup"
     WARN_BACKGROUND = "AI model still downloading: CVs use the rule-based backup until it finishes"
@@ -166,7 +158,6 @@ class Services:
 
     def ensure_model(self, on_progress: Callable[[int | None, str], None],
                      skip: threading.Event) -> tuple[str, str]:
-        """Make sure the AI model is downloaded. Returns (state, text) with state "done" or "warn"."""
         if not self.ollama_ready or self._stopped:
             return "warn", self.WARN_NO_AI
         if self.model_present():
@@ -185,7 +176,7 @@ class Services:
         lines = iter(resp)
         try:
             for raw in lines:
-                if self._stopped:  # LIRES is closing
+                if self._stopped:
                     return "warn", self.WARN_FAILED
                 try:
                     msg = json.loads(raw.decode("utf-8", "replace") or "{}")
@@ -207,7 +198,7 @@ class Services:
                     threading.Thread(target=self._finish_pull, args=(resp, lines), daemon=True).start()
                     resp = None
                     return "warn", self.WARN_BACKGROUND
-        except Exception as e:  # noqa: BLE001 — connection lost, or stop_all closed the stream from another thread
+        except Exception as e:
             log.warning("model pull interrupted: %s", e)
         finally:
             if resp is not None:
@@ -215,32 +206,29 @@ class Services:
         return "warn", self.WARN_FAILED
 
     def _abort_pull(self) -> None:
-        """Unblock a model-download read in another thread (closing alone does not wake a blocked socket read)."""
         resp, self._pull = self._pull, None
         if resp is None:
             return
         try:
             resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)
-        except Exception:  # noqa: BLE001 — already closed, or a different response object
+        except Exception:
             pass
         try:
             resp.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     @staticmethod
     def _finish_pull(resp, lines) -> None:
-        """Keep reading the pull stream after "Continue without waiting" so Ollama finishes the download."""
         try:
             for raw in lines:
                 if b'"success"' in raw:
                     log.info("background model download finished")
-        except Exception as e:  # noqa: BLE001 — stop_all closed the stream, or the connection was lost
+        except Exception as e:
             log.warning("background model download stopped: %s", e)
         finally:
             resp.close()
 
-    # 2. interface
     def frontend_needs_build(self) -> bool:
         index = FRONTEND / "dist" / "index.html"
         if not index.exists():
@@ -258,7 +246,7 @@ class Services:
         return False
 
     def ensure_frontend(self) -> None:
-        if paths.is_frozen():  # the installed app ships a built interface
+        if paths.is_frozen():
             return
         if not self.frontend_needs_build():
             return
@@ -284,14 +272,13 @@ class Services:
         if r.returncode != 0:
             raise RuntimeError(f"'{name}' failed. Details: {paths.logs_dir() / 'frontend-build.log'}")
 
-    # 3. backend
     def health(self):
         h = http_json(self.url + "/api/health")
         return h if isinstance(h, dict) and h.get("service") == "LIRES API" else None
 
     def start_backend(self) -> None:
         if self.health():
-            self.reused_backend = True  # a LIRES backend is already running: use it, and leave it running
+            self.reused_backend = True
             log.info("LIRES backend already running on port %s; reusing it", self.port)
             return
         if http_json(self.url, timeout=1) is not None or self._port_busy():
@@ -302,8 +289,8 @@ class Services:
         self.status("Starting LIRES…")
         cwd = paths.data_dir() if paths.is_frozen() else BACKEND
         self.backend = self._spawn(serve_command(self.port), cwd, "backend.log", server_env(self.port))
-        for _ in range(240):  # up to 2 minutes: the first start on Supabase creates the tables
-            if self._stopped:  # closed during start-up: stop_all may have run before the backend existed
+        for _ in range(240):
+            if self._stopped:
                 kill_tree(self.backend, "backend")
                 raise RuntimeError("Start-up cancelled")
             if self.health():
@@ -335,7 +322,6 @@ class Services:
         self.start_backend()
         return ai
 
-    # shutdown
     def stop_all(self) -> None:
         with self._lock:
             if self._stopped:
@@ -353,7 +339,6 @@ class Services:
 
 
 def stop_running_ollama() -> None:
-    """Stop an Ollama that was already running before LIRES started (DESKTOP_STOP_OLLAMA=always)."""
     log.info("stopping the Ollama that was already running")
     try:
         if WINDOWS:

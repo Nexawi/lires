@@ -1,4 +1,3 @@
-/** A candidate against three reference levels: the job's applicants, the company (all jobs) and the market for the role. */
 import type { Benchmark } from "../api/types";
 import { cls, fmt } from "../lib/format";
 import { ordinal } from "../lib/stats";
@@ -37,7 +36,6 @@ function Track({ score, levels, mark }: { score: number | null; levels: Level[];
   );
 }
 
-/** One person: a row per level with the reference value and the difference. */
 export function LevelRows({ score, levels, salaryDeltaPct }: { score: number | null; levels: Level[]; salaryDeltaPct?: number | null }) {
   return (
     <div className="flex flex-col gap-3">
@@ -62,7 +60,6 @@ export function LevelRows({ score, levels, salaryDeltaPct }: { score: number | n
   );
 }
 
-/** Several people on one scale, each row with the same three reference ticks. */
 export function LevelsChart({ rows }: { rows: { id: number; name: string; seriesIndex: 1 | 2 | 3 | 4; score: number | null; levels: Level[] }[] }) {
   const legend = rows[0]?.levels ?? [];
   return (

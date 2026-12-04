@@ -1,4 +1,3 @@
-"""Desktop tests: run from the repository root with  python -m pytest desktop/tests -q"""
 import sys
 from pathlib import Path
 

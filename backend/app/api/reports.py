@@ -1,4 +1,3 @@
-"""Evaluation reports (FR-09, UC-05) and their export (FR-12, UC-08)."""
 from flask import Blueprint, Response, jsonify, request
 from flask_jwt_extended import current_user
 

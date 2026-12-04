@@ -9,7 +9,6 @@ const MARK: Record<BoxMarker["key"], (x: number, y: number) => JSX.Element> = {
   hired: (x, y) => <path d={`M${x} ${y - 7}L${x + 7} ${y + 6}L${x - 7} ${y + 6}Z`} className="fill-series-4 stroke-surface" strokeWidth={2} />,
 };
 
-/** The company's scores as a box (middle half, median line) with this candidate and the people the company moved forward on it. */
 export function BoxPlot({ label, stats, markers }: { label: string; stats: { p25: number; median: number; p75: number } | null; markers: BoxMarker[] }) {
   const x = scale(0, 100, L, W - R);
   const shown = markers.filter((m) => m.value != null);

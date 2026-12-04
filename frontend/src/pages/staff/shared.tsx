@@ -1,4 +1,3 @@
-/** Pieces shared by the recruiter pages: pool ranges, stage changes and the applicant summary panel. */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { download, errMsg } from "../../api/client";
@@ -12,7 +11,6 @@ import { dateTime, fmt } from "../../lib/format";
 import { percentile, poolStats } from "../../lib/stats";
 import { Button, FormAlert, Panel, RangeBar, SkeletonText, StatusBadge, useToast } from "../../ui";
 
-/** Reference range of a pool: the middle half, its median and each value's percentile. Null band below 4 values. */
 export function poolOf(values: (number | null | undefined)[] | undefined) {
   const v = (values ?? []).filter((x): x is number => typeof x === "number");
   const s = poolStats(v);
@@ -20,7 +18,6 @@ export function poolOf(values: (number | null | undefined)[] | undefined) {
            pct: (x: number | null | undefined) => (s && typeof x === "number" ? percentile(x, v) : undefined) };
 }
 
-/** Score bar against the pool, as used in every staff list. */
 export function PoolScore({ value, pool, label, size = "sm" }: {
   value: number | null | undefined; pool: ReturnType<typeof poolOf>; label: string; size?: "sm" | "md";
 }) {
@@ -35,7 +32,6 @@ export const STAGE_ACTIONS = [
   { status: "rejected", label: "Decline" },
 ] as const;
 
-/** Change an application's stage; the lists, the overview and the candidate page refresh from the cache. */
 export function useStage(app: { application_id: number; job_id: number; candidate_id: number }) {
   return useApiMutation<{ status: string }, { application: Application }>("patch", `/applications/${app.application_id}`, [
     keys.applicants(app.job_id), keys.application(app.application_id), keys.candidate(app.candidate_id), ["analytics"], keys.recent(),
@@ -54,7 +50,6 @@ export async function downloadReport(a: Application) {
   await download(`/reports/${rid}/pdf`, "report.pdf");
 }
 
-/** Stage buttons for managers; a recruiter sees the stage only. */
 export function StageActions({ a, compact = false }: { a: Application; compact?: boolean }) {
   const { can } = useAuth();
   const toast = useToast();
@@ -77,7 +72,6 @@ export function StageActions({ a, compact = false }: { a: Application; compact?:
   );
 }
 
-/** The quick look opened from a list row: score, top criteria, and the next actions. */
 export function ApplicantPanel({ id, name, onClose }: { id: number | null; name: string; onClose: () => void }) {
   const nav = useNavigate();
   const cv = useCvViewer();

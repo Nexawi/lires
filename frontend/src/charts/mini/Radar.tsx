@@ -4,8 +4,6 @@ import { Key, Legend } from "./common";
 type Axis = { name: string; a: number; b: number | null };
 const S = 300, C = S / 2, RAD = 100;
 
-/** Criteria as a radar: this candidate's shape against the company average's. Needs three criteria with a company figure;
- * with fewer it is a plain list. */
 export function Radar({ label, axes, aLabel, bLabel }: { label: string; axes: Axis[]; aLabel: string; bLabel: string }) {
   const usable = axes.filter((x) => x.b != null);
   if (usable.length < 3) {

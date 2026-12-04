@@ -1,4 +1,3 @@
-"""Job postings & evaluation rubrics (FR-03, UC-02, Report §5.2.2)."""
 import re
 from datetime import datetime
 
@@ -70,7 +69,6 @@ RANGES = {"min_experience": (0, 50), "salary_min": (0, 50000), "salary_max": (0,
 
 
 def _can_publish():
-    """A job is only visible to candidates once the company is approved and the user's email is verified."""
     from flask import abort, current_app
     if current_user.company is None or current_user.company.status != "approved":
         abort(403, description="Your company is awaiting approval by the platform administrator. "
@@ -80,7 +78,6 @@ def _can_publish():
 
 
 def _apply(job: JobPosting, b: dict):
-    """Validated assignment — bad input raises a 400 via qfloat/abort instead of a 500 (review minor)."""
     from flask import abort
     for f, n in SIZES.items():
         if f in b and b[f] is not None:
@@ -183,7 +180,6 @@ def delete_job(jid):
     job = get_scoped_or_404(JobPosting, jid)
     force = request.args.get("force") == "1"
     if force and current_user.role != "admin":
-        # same rule as delete_application: only a System Admin may destroy finalized/immutable evaluations
         return err("Only a System Admin can permanently delete a requisition with applications", 403)
     if job.applications and not force:
         job.status = "closed"
@@ -195,7 +191,7 @@ def delete_job(jid):
     audit("job.deleted", "job", job.job_id, current_user.user_id, code=job.code, commit=False,
           erased_candidates=len(only_here))
     db.session.delete(job)
-    for c in only_here:  # people who exist only in this requisition: remove record + files (no orphans)
+    for c in only_here:
         delete_file(c.resume_path, c.storage_object)
         db.session.delete(c)
     db.session.commit()
@@ -205,9 +201,7 @@ def delete_job(jid):
 @bp.post("/jobs/<int:jid>/rescore")
 @roles(*MANAGERS)
 def rescore(jid):
-    """Re-run the LLM evaluation for the whole batch (e.g. after a rubric change)."""
     job = get_scoped_or_404(JobPosting, jid)
-    # claim() parks human stages in hold_status and skips anything already processing (findings C1, I6)
     ids = claim_many(list(job.applications), "Queued for re-scoring")
     audit("job.rescore", "job", job.job_id, current_user.user_id, count=len(ids))
     submit(ids)
@@ -217,7 +211,6 @@ def rescore(jid):
 @bp.post("/jobs/suggest-criteria")
 @roles(*MANAGERS)
 def suggest_criteria():
-    """Suggest rubric keywords from a free-text job description using the skills catalog."""
     from ..services.skills_catalog import SOFT_SKILLS, find_skills
     text = (request.get_json(silent=True) or {}).get("text", "")
     found = sorted(find_skills(text).items(), key=lambda kv: -kv[1])

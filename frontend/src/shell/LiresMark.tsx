@@ -1,5 +1,3 @@
-/** The LIRES mark: an "L" whose base is a reference-range bar, with the value marker past the range.
- * Colours come from the current context (currentColor for the stem; the band and marker from tokens). */
 export function LiresMark({ size = 28, tone = "sidebar" }: { size?: number; tone?: "sidebar" | "page" }) {
   const stem = tone === "sidebar" ? "rgb(var(--sidebar-ink))" : "rgb(var(--ink))";
   const track = tone === "sidebar" ? "rgb(var(--sidebar-muted) / 0.45)" : "rgb(var(--track))";

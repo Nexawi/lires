@@ -23,7 +23,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <AuthProvider>
           <Suspense fallback={<div className="mx-auto max-w-[1320px] p-8"><PageSkeleton variant="table" /></div>}>
           <Routes>
-            {/* public */}
             <Route path="/login" element={<P.LoginPage />} />
             <Route path="/register" element={<P.RegisterCandidatePage />} />
             <Route path="/register/company" element={<P.RegisterCompanyPage />} />
@@ -32,7 +31,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/reset-password" element={<P.ResetPasswordPage />} />
             <Route path="/careers" element={<P.ApplyPage />} />
 
-            {/* candidate */}
             <Route element={<AppLayout roles={["candidate"]} />}>
               <Route path="/me" element={<P.DashboardPage />} />
               <Route path="/me/profile" element={<P.ProfilePage />} />
@@ -42,12 +40,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route path="/me/applications/:id" element={<P.ApplicationDetailPage />} />
             </Route>
 
-            {/* everyone signed in */}
             <Route element={<AppLayout roles={["candidate", "manager", "recruiter", "admin"]} />}>
               <Route path="/notifications" element={<P.NotificationsPage />} />
             </Route>
 
-            {/* company staff + platform admin */}
             <Route element={<AppLayout roles={["manager", "recruiter", "admin"]} />}>
               <Route path="/analytics" element={<Only roles={STAFF}><P.AnalyticsPage /></Only>} />
               <Route path="/jobs" element={<Only roles={STAFF}><P.JobsPage /></Only>} />

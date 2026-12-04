@@ -16,7 +16,7 @@ export default function ReportsPage() {
   const [jobId, setJobId] = useState<string>("");
   const [q, setQ] = useState("");
   const [qDeb, setQDeb] = useState("");
-  useEffect(() => { if (!jobId && job) setJobId(String(job.job_id)); }, [job?.job_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!jobId && job) setJobId(String(job.job_id)); }, [job?.job_id]);
   useEffect(() => { const t = setTimeout(() => setQDeb(q), 250); return () => clearTimeout(t); }, [q]);
   const p = new URLSearchParams();
   if (jobId && jobId !== "all") p.set("job_id", jobId);

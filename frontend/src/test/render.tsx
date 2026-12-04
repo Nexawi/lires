@@ -1,4 +1,3 @@
-/** Test helpers: render a page inside the app's providers with API calls answered by path. */
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { ReactNode } from "react";
@@ -11,7 +10,6 @@ import { ToastProvider } from "../ui";
 
 export type Routes_ = Record<string, unknown | ((url: string) => unknown)>;
 
-/** Answer api.get by the longest matching path prefix. Returns the spy (calls are recorded with the full URL). */
 export function mockGet(routes: Routes_) {
   return vi.spyOn(api, "get").mockImplementation(async (url: string) => {
     const hit = Object.keys(routes).filter((k) => url.startsWith(k)).sort((a, b) => b.length - a.length)[0];

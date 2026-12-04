@@ -4,7 +4,6 @@ import { scale } from "./common";
 
 const W = 480, H = 92, L = 12, R = 12;
 
-/** The market's salary range for the role as a shaded band, its median as a line, and this candidate's salary as a pin. */
 export function SalaryBand({ label, p25, p50, p75, salary }: { label: string; p25: number; p50: number; p75: number; salary: number | null }) {
   const id = useId().replace(/:/g, "");
   const lo = Math.min(p25 * 0.7, salary != null ? salary * 0.92 : Infinity);

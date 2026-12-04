@@ -1,4 +1,3 @@
-"""Static checks of the installer script and the builder (Inno Setup and the .bat only run on Windows)."""
 import subprocess
 
 from conftest import ROOT

@@ -1,19 +1,12 @@
-"""Canonical skill vocabulary used to normalise LLM output and power the heuristic fallback engine.
-
-Each canonical skill maps to the surface forms that may appear in a resume. Matching is
-case-insensitive and word-boundary aware (see `find_skills`).
-"""
 import re
 
 SKILLS: dict[str, list[str]] = {
-    # Frontend
     "React": ["react", "react.js", "reactjs", "react 18", "react hooks", "redux", "next.js", "nextjs"],
     "TypeScript": ["typescript", "ts"],
     "JavaScript": ["javascript", "es6", "node.js", "nodejs", "node"],
     "HTML/CSS": ["html", "css", "tailwind", "sass", "scss"],
     "Vue": ["vue", "vue.js", "nuxt"],
     "Angular": ["angular"],
-    # Backend
     "Python": ["python", "python3", "python 3"],
     "Flask": ["flask"],
     "Django": ["django", "django rest framework", "drf"],
@@ -23,7 +16,6 @@ SKILLS: dict[str, list[str]] = {
     "Java": ["java", "spring", "spring boot"],
     "C#/.NET": ["c#", ".net", "asp.net", "dotnet"],
     "Go": ["golang", "go lang"],
-    # Data
     "PostgreSQL": ["postgresql", "postgres", "psql", "pgvector"],
     "Supabase": ["supabase"],
     "MySQL": ["mysql", "mariadb"],
@@ -33,12 +25,10 @@ SKILLS: dict[str, list[str]] = {
     "SQLAlchemy/ORM": ["sqlalchemy", "orm", "django orm", "prisma", "entity framework"],
     "Pandas/NumPy": ["pandas", "numpy"],
     "Data Analysis": ["data analysis", "data analytics", "power bi", "tableau", "excel"],
-    # AI / ML
     "LLM Integration": ["llm", "large language model", "openai", "gpt", "gpt-4o", "llama", "ollama",
                         "langchain", "prompt engineering", "rag", "retrieval augmented"],
     "Machine Learning": ["machine learning", "scikit-learn", "sklearn", "tensorflow", "pytorch", "ml"],
     "NLP": ["nlp", "natural language processing", "spacy", "nltk", "transformers", "bert"],
-    # Cloud / DevOps
     "Docker": ["docker", "docker compose", "containers", "containerization"],
     "Kubernetes": ["kubernetes", "k8s", "helm"],
     "AWS": ["aws", "amazon web services", "ec2", "s3", "rds", "lambda", "ecs", "fargate"],
@@ -48,7 +38,6 @@ SKILLS: dict[str, list[str]] = {
     "Linux": ["linux", "ubuntu", "bash"],
     "Git": ["git", "github", "gitlab", "version control"],
     "Testing/TDD": ["tdd", "unit testing", "pytest", "jest", "test driven", "integration testing"],
-    # Architecture & soft
     "System Architecture": ["system architecture", "system design", "microservices", "distributed systems",
                             "architecture", "event-driven", "scalability"],
     "Security": ["security", "oauth", "jwt", "owasp", "encryption", "rbac"],
@@ -57,7 +46,6 @@ SKILLS: dict[str, list[str]] = {
     "Communication": ["communication", "presentation", "stakeholder", "documentation", "public speaking"],
     "Agile/Scrum": ["agile", "scrum", "kanban", "sprint", "jira"],
     "Project Management": ["project management", "pmp", "roadmap", "delivery management"],
-    # HR / business roles
     "Recruitment": ["recruitment", "talent acquisition", "sourcing", "ats", "interviewing", "onboarding"],
     "HR Analytics": ["hr analytics", "people analytics", "workforce planning"],
     "UI/UX Design": ["ui/ux", "ux", "figma", "user research", "wireframing", "prototyping"],
@@ -66,8 +54,6 @@ SKILLS: dict[str, list[str]] = {
     "English": ["english", "ielts", "toefl"],
 }
 
-# Semantic implication: evidence of the key skill implies working knowledge of the listed skills
-# (e.g. "led a React 18 migration" ⇒ JavaScript, HTML/CSS). Used by the heuristic engine at partial credit.
 IMPLIES: dict[str, list[str]] = {
     "React": ["JavaScript", "HTML/CSS"], "Vue": ["JavaScript", "HTML/CSS"], "Angular": ["TypeScript", "JavaScript"],
     "TypeScript": ["JavaScript"], "Flask": ["Python", "REST API Design"], "Django": ["Python", "REST API Design"],
@@ -88,11 +74,10 @@ for canonical, forms in SKILLS.items():
 
 
 def find_skills(text: str) -> dict[str, int]:
-    """Return {canonical_skill: mention_count} for every catalog skill found in text."""
     found: dict[str, int] = {}
     for canonical, pat in _PATTERNS.items():
         hits = pat.findall(text or "")
-        if canonical == "Go":  # avoid matching the English verb "go"
+        if canonical == "Go":
             hits = [h for h in hits if h.lower() != "go"]
         if hits:
             found[canonical] = len(hits)
@@ -100,7 +85,6 @@ def find_skills(text: str) -> dict[str, int]:
 
 
 def canonicalize(name: str) -> str:
-    """Map an arbitrary skill label to its catalog name when possible."""
     n = (name or "").strip()
     low = n.lower()
     for canonical, forms in SKILLS.items():
@@ -110,14 +94,12 @@ def canonicalize(name: str) -> str:
 
 
 def implied_hits(text: str, keywords: list[str], direct: list[str]) -> list[str]:
-    """Rubric keywords not written explicitly but implied by other evidenced skills."""
     present = set(find_skills(text))
     implied_pool = {imp for s in present for imp in IMPLIES.get(s, [])}
     return [k for k in keywords if k not in direct and canonicalize(k) in implied_pool]
 
 
 def keyword_hits(text: str, keywords: list[str]) -> list[str]:
-    """Which of the given rubric keywords appear in text (expanding catalog synonyms)."""
     hits = []
     low = (text or "").lower()
     for kw in keywords or []:

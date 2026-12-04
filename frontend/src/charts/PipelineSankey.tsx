@@ -6,10 +6,8 @@ const GOOD = new Set(["Scored", "At or above the pass mark", "Shortlisted", "Int
 const BAD = new Set(["Couldn't be read", "Not selected", "Below the pass mark", "Withdrawn", "Withdrawn before scoring"]);
 const fill = (name: string) => (GOOD.has(name) ? "rgb(var(--accent))" : BAD.has(name) ? "rgb(var(--ink-3))" : "rgb(var(--median))");
 
-/** The pipeline as flows: how many applications moved from each stage to the next, and where the rest stopped. */
 export function PipelineSankey({ graph }: { graph: Graph }) {
   const total = graph.nodes[0]?.value ?? 0;
-  // stages nothing flows out of sit in the last column: their labels go to the right; the others sit above their bar
   const sinks = new Set(graph.nodes.map((_, i) => i).filter((i) => !graph.links.some((l) => l.source === i)).map((i) => graph.nodes[i].name));
   const desc = `Pipeline of ${total} applications: ` + graph.links.map((l) => `${graph.nodes[l.source].name} to ${graph.nodes[l.target].name} ${l.value}`).join(", ");
   return (

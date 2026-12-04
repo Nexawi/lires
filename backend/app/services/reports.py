@@ -1,4 +1,3 @@
-"""Evaluation report generation (FR-09, UC-05) and PDF/CSV export (FR-12, UC-08)."""
 from __future__ import annotations
 
 import csv
@@ -69,21 +68,15 @@ def upsert_report(app: Application, user_id: int | None = None) -> EvaluationRep
     return rep
 
 
-# --------------------------------------------------------------------------------------
-# PDF rendering (reportlab)
-# --------------------------------------------------------------------------------------
 def _method(engine) -> str:
-    """Plain-language scoring method for printed reports; the model and server names stay internal."""
     return "AI model" if str(engine or "").lower().startswith("ollama") else "Rule-based backup"
 
 
 def _e(v) -> str:
-    """Escape for reportlab Paragraph markup — resume/LLM text must never be interpreted as tags (finding I1)."""
     return escape("" if v is None else str(v))
 
 
 def _font() -> tuple[str, str]:
-    """Use a Unicode TTF (Arabic/extended glyphs) when one is available on the host, else Helvetica."""
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     for regular, bold in (("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
@@ -93,13 +86,12 @@ def _font() -> tuple[str, str]:
             pdfmetrics.registerFont(TTFont("LiresSans", regular))
             pdfmetrics.registerFont(TTFont("LiresSans-Bold", bold))
             return "LiresSans", "LiresSans-Bold"
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
     return "Helvetica", "Helvetica-Bold"
 
 
 def _rtl(text: str) -> str:
-    """Shape Arabic for display when arabic-reshaper/python-bidi are installed (optional)."""
     if not any("\u0600" <= ch <= "\u06ff" for ch in text):
         return text
     try:
@@ -121,7 +113,7 @@ def render_report_pdf(rep: EvaluationReport) -> bytes:
     r = rep.report_json
     h, s = r["header"], r["scores"]
 
-    def t(v):  # safe text: shaped (Arabic) + escaped
+    def t(v):
         return _e(_rtl("" if v is None else str(v)))
 
     INK, MUTED, INDIGO, EMER, AMBER, RED, LINE = (colors.HexColor(x) for x in
@@ -218,7 +210,6 @@ def render_report_pdf(rep: EvaluationReport) -> bytes:
 
 
 def download_headers(filename: str) -> dict:
-    """ASCII fallback + RFC 5987 UTF-8 name so Arabic names never break latin-1 HTTP headers (finding I1)."""
     import re
     import unicodedata
     from urllib.parse import quote
@@ -230,11 +221,7 @@ def download_headers(filename: str) -> dict:
     return {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"}
 
 
-# --------------------------------------------------------------------------------------
-# CSV exports
-# --------------------------------------------------------------------------------------
 def _cell(v):
-    """Neutralise spreadsheet formula injection: text starting with = + - @ (or tab/CR) is prefixed with '."""
     if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + v
     return v
@@ -243,7 +230,7 @@ def _cell(v):
 def _csv(rows: list[list]) -> bytes:
     out = io.StringIO()
     csv.writer(out).writerows([[_cell(v) for v in row] for row in rows])
-    return ("﻿" + out.getvalue()).encode("utf-8")  # BOM so Excel opens UTF-8 correctly
+    return ("﻿" + out.getvalue()).encode("utf-8")
 
 
 def leaderboard_csv(apps: list[Application]) -> bytes:

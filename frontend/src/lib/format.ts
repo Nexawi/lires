@@ -15,12 +15,10 @@ export const EDU_LABEL: Record<string, string> = { none: "Any", diploma: "Diplom
 export const initials = (n?: string) =>
   (n || "?").replace(/-/g, " ").split(/\s+/).filter((p) => /^[A-Za-z]/.test(p)).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 
-/** Plain-language name of the scoring method, for HR users (never the model or server name). */
 export const engineLabel = (engine?: string | null) =>
   !engine ? "—" : engine.toLowerCase().startsWith("ollama") ? "AI model" : "Rule-based backup";
 
 const HONORIFIC = /^(dr|prof|eng|mr|mrs|ms|miss|sheikh|shaikha)\.?$/i;
-/** First name for a greeting, skipping titles such as "Dr." */
 export const firstName = (name?: string | null) => name?.split(/\s+/).find((w) => w && !HONORIFIC.test(w));
 
 export const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");

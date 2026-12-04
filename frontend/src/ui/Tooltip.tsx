@@ -1,6 +1,5 @@
 import { ReactNode, useId, useState } from "react";
 
-/** Text tooltip on hover and keyboard focus. */
 export function Tooltip({ content, children, className = "relative inline-flex" }: { content: ReactNode; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();

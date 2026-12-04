@@ -1,10 +1,8 @@
-/// <reference types="vitest" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { PREPAINT_SCRIPT } from "./src/theme/prepaint";
 
-/** The theme is applied before the app loads, so the first paint never shows the wrong theme. */
-const prepaint = { name: "lires-prepaint", transformIndexHtml: (html: string) => html.replace("<!--lires:prepaint-->", `<script>${PREPAINT_SCRIPT}</script>`) };
+const prepaint = { name: "lires-prepaint", transformIndexHtml: (html: string) => html.replace("</head>", `<script>${PREPAINT_SCRIPT}</script>\n  </head>`) };
 
 export default defineConfig({
   plugins: [react(), prepaint],

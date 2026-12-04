@@ -67,11 +67,11 @@ describe("comparison detail", () => {
     expect(row("Score").best).toBe(0);
     expect(row("Rank in their job").values[1]).toBe("3rd of 12");
     expect(row("Rank in their job").best).toBe(0);
-    expect(row("Years of experience").best).toBeNull();          // 6 and 6 tie
+    expect(row("Years of experience").best).toBeNull();
     expect(row("Expected salary").best).toBe(1);
     expect(row("Expected salary").values[2]).toBe("—");
     expect(row("Education").best).toBeNull();
-    expect(row("Criteria led").values).toEqual(["1", "0", "0"]);  // SQL led by P1; Python tied; Go not shared
+    expect(row("Criteria led").values).toEqual(["1", "0", "0"]);
     expect(row("Serious gaps").best).toBe(0);
   });
 

@@ -2,7 +2,6 @@ import type { H2HRow } from "./levelDetail";
 import { cls } from "../lib/format";
 import { SeriesMark } from "../ui";
 
-/** Key facts for each compared candidate in one table; the best value in each row is marked (not when it's tied). */
 export function HeadToHead({ rows, names }: { rows: H2HRow[]; names: string[] }) {
   return (
     <div className="overflow-x-auto">

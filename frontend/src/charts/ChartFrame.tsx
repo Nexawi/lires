@@ -1,7 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Button, SkeletonChart } from "../ui";
 
-/** A chart with its title and reading note, and the same numbers as a table for anyone who prefers (or needs) one. */
 export function ChartFrame({ title, summary, table, children, loading = false, aside }: {
   title: string; summary?: ReactNode; table: ReactNode; children: ReactNode; loading?: boolean; aside?: ReactNode;
 }) {
@@ -26,7 +25,6 @@ export function ChartFrame({ title, summary, table, children, loading = false, a
   );
 }
 
-/** Plain table used by every chart's table view. */
 export function DataTable({ head, rows, caption }: { head: string[]; rows: (string | number)[][]; caption: string }) {
   return (
     <table className="w-full border-collapse text-base">

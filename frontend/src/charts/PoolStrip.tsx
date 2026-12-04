@@ -4,8 +4,6 @@ import type { SeriesIndex } from "./transforms";
 type Pt = { id: number; score: number; highlighted: boolean; seriesIndex?: SeriesIndex };
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
 
-/** Every applicant as a dot on 0–100, stacked where scores coincide; the pool's middle half shaded, the median ticked,
- * and the compared candidates drawn with their series shape. */
 export function PoolStrip({ points, stats, names }: {
   points: Pt[]; stats: { p25: number; median: number; p75: number } | null; names: Record<number, string>;
 }) {
@@ -18,7 +16,6 @@ export function PoolStrip({ points, stats, names }: {
   const rows = Math.max(1, ...Object.values(stack));
   const h = Math.max(56, 24 + rows * 9);
   const marked = points.filter((p) => p.highlighted).sort((a, b) => a.score - b.score);
-  // value labels: a label within 6 points of the previous one on its line moves to the next line
   const lastOnLine: number[] = [];
   const line = new Map<number, number>();
   for (const m of marked) {

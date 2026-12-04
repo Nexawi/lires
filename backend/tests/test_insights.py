@@ -1,4 +1,3 @@
-"""Insights page data: the pipeline as flows for a Sankey diagram, and each job's pool range (Insights, Dec 2026)."""
 import pytest
 
 from app.models import Application, JobPosting, User
@@ -42,7 +41,6 @@ def test_pipeline_flow_conserves_applications(c, scope):
     assert out["Applied"] == len(apps)
     assert into.get("Scored", 0) == len(scored)
     assert into.get("At or above the pass mark", 0) == len(above)
-    # every scored application continues to exactly one current stage
     assert out.get("At or above the pass mark", 0) == len(above)
     assert out.get("Below the pass mark", 0) == len(scored) - len(above)
 

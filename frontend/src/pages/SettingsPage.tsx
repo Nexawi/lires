@@ -6,7 +6,6 @@ import { useAuth } from "../lib/auth";
 import { dateTime, engineLabel, fmt } from "../lib/format";
 import { Button, type Column, ErrorState, Field, Input, PageHeader, Section, SkeletonText, StatusBadge, Table, Truncate, useToast } from "../ui";
 
-/** Everyone: their own account. Managers: market salary references and the activity log. Admin: the AI engine and data. */
 export default function SettingsPage() {
   const { can } = useAuth();
   const admin = can("admin");

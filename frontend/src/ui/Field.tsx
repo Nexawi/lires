@@ -1,7 +1,6 @@
 import { forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, useId } from "react";
 import { cls } from "../lib/format";
 
-/** Full width unless the caller sets a width class. */
 const width = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
 const control = "rounded-control border bg-surface px-3 text-base text-ink placeholder:text-ink-3 " +
   "transition-colors focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:bg-surface-2 disabled:text-ink-3";

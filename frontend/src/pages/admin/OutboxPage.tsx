@@ -8,7 +8,6 @@ import { Button, type Column, EmptyState, ErrorState, PageHeader, Panel, StatusB
 const TONE = { sent: "hired", logged: "evaluated", queued: "received", failed: "failed" } as const;
 const LABEL = { sent: "Sent", logged: "Kept here", queued: "Queued", failed: "Failed" } as const;
 
-/** Every email LIRES sent, or (without SMTP set up) would have sent: "Kept here". */
 export default function OutboxPage() {
   const q = useApi<{ items: OutboxEmail[] }>(keys.admin.outbox(), "/admin/outbox?limit=300");
   const [open, setOpen] = useState<OutboxEmail | null>(null);

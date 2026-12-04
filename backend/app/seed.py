@@ -1,11 +1,3 @@
-"""Demo data + CLI commands.
-
-    flask --app wsgi seed            # users, 3 job postings, ~26 synthetic resumes evaluated end-to-end
-    flask --app wsgi create-admin    # interactive admin creation
-    flask --app wsgi make-samples    # writes sample PDF/DOCX resumes to ../samples for upload testing
-
-All candidates are fictional; resumes are synthetic (Report §1.6: artificial data for testing).
-"""
 from __future__ import annotations
 
 import random
@@ -30,7 +22,6 @@ COMPANIES = [
          size="1-10", status="pending", description="Early-stage marketplace awaiting platform approval."),
 ]
 
-# (name, email, role, title, department, company key | None)
 USERS = [
     ("System Administrator", "admin@lires.bh", "admin", "Platform Administrator", "IT", None),
     ("Dr. Noura Al-Doseri", "manager@lires.bh", "manager", "Head of Talent Acquisition", "Human Resources", "gt"),
@@ -40,7 +31,6 @@ USERS = [
     ("Yaqoob Al-Shaikh", "owner@pendingstartup.bh", "manager", "Founder", "Management", "ps"),
 ]
 
-# Registered candidate accounts: (name, email, phone, title, years, edu, salary, skills-lines, applies-to codes)
 CANDIDATE_ACCOUNTS = [
     ("Yousef Al-Mansoori", "candidate@lires.bh", "+973 3300 1122", "Full Stack Developer", 6,
      "B.Sc. Computer Science, University of Bahrain", 1300,
@@ -117,7 +107,6 @@ JOBS = [
          ]),
 ]
 
-# name, title, years, education, salary, location, [(title, company, start, end, [highlights])], jobs, status
 C = [
     ("Tariq Mansoor", "Senior Platform Engineer", 8, "B.Sc. Software Engineering, University of Bahrain", 1350,
      "Manama", [("Senior Platform Engineer", "Batelco Fintech", 2021, "Present",
@@ -189,7 +178,6 @@ C = [
      "Seef", [("Senior Software Engineer", "Investcorp Tech", 2017, "Present",
                ["Python, Django, FastAPI; REST API design", "React and TypeScript", "PostgreSQL, Redis",
                 "Docker, AWS, CI/CD; system architecture; mentored engineers"])], ["CSC-2026-ENG"], "evaluated"),
-    # Data analyst batch
     ("Noor Al-Jishi", "BI Analyst", 4, "B.Sc. Statistics, University of Bahrain", 950, "Manama",
      [("BI Analyst", "Batelco", 2021, "Present", ["SQL and PostgreSQL data models", "Power BI and Tableau dashboards",
                                                  "Python Pandas analysis; stakeholder communication"])],
@@ -208,7 +196,6 @@ C = [
      [("Analytics Engineer", "Bapco Energies", 2021, "Present", ["SQL, PostgreSQL, dbt", "Python, Pandas",
                                                                   "Power BI; agile; communication"])],
      ["BIA-2026-002"], "evaluated"),
-    # HR batch
     ("Huda Al-Arrayed", "Talent Acquisition Partner", 5, "B.A. Human Resource Management, University of Bahrain",
      900, "Manama", [("Talent Acquisition Partner", "KPMG Bahrain", 2020, "Present",
                       ["End-to-end recruitment and sourcing for tech roles", "ATS administration and interviewing",
@@ -327,14 +314,12 @@ def seed_all(app, reset: bool = False):
                               company_id=companies["ps"].company_id))
     db.session.commit()
 
-    # Seeding uses the deterministic engine so it is fast and reproducible; live uploads use the LLM.
     engine = app.extensions["lires"]["engine"]
     engine._down_until = float("inf")
     prev_fallback, engine.fallback_enabled = engine.fallback_enabled, True
     upload_dir = Path(app.config["UPLOAD_DIR"])
     upload_dir.mkdir(parents=True, exist_ok=True)
     try:
-        # company-uploaded CVs (v1 behaviour): Gulf Tech's 3 jobs, and FinServe's own applicants
         for idx, spec in enumerate(C):
             text = resume_text(spec)
             ext = "docx" if idx % 4 == 1 else "pdf"
@@ -354,7 +339,7 @@ def seed_all(app, reset: bool = False):
                 db.session.commit()
                 _process(row, spec[8] if code == spec[7][0] else "evaluated")
                 click.echo(f"  ✓ {spec[0]:<22} → {code}  score={row.suitability_score}")
-            if spec[7] and spec[7][0] == "BIA-2026-002":  # the same people also applied at FinServe
+            if spec[7] and spec[7][0] == "BIA-2026-002":
                 fpath = upload_dir / f"seed_fs_{idx:02d}_{fname}"
                 (write_docx if ext == "docx" else write_pdf)(text, fpath)
                 fc = Candidate(name=spec[0], resume_path=str(fpath), resume_filename=fname, company_id=fs.company_id)
@@ -366,7 +351,6 @@ def seed_all(app, reset: bool = False):
                 db.session.commit()
                 _process(row, "evaluated")
 
-        # registered candidate accounts (v2): CV stored at registration, AI runs only for their applications
         for name, email, phone, title, years, edu, salary, lines, codes in CANDIDATE_ACCOUNTS:
             u = User(name=name, email=email, role="candidate", phone=phone, email_verified=True)
             u.set_password(PASSWORD)
@@ -404,7 +388,6 @@ def seed_all(app, reset: bool = False):
     finally:
         engine._down_until = 0
         engine.fallback_enabled = prev_fallback
-    # regenerate every report now that all batches are complete, then finalize one as an example (NFR-08)
     from .services.reports import upsert_report
     for a in Application.query.all():
         if a.suitability_score is not None:
@@ -456,7 +439,6 @@ def register_cli(app):
 
     @app.cli.command("bootstrap-admin")
     def _bootstrap():
-        """Create the first admin from ADMIN_EMAIL / ADMIN_PASSWORD when the database has no users."""
         import os
         if User.query.count():
             return

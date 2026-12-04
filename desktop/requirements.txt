@@ -1,4 +1,2 @@
-# Desktop window for LIRES (uses the Microsoft Edge WebView2 engine built into Windows 10/11)
 pywebview==6.2.1
-# backend server inside the desktop app
 waitress==3.0.2

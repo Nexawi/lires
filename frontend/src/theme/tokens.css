@@ -1,65 +1,63 @@
-/* LIRES "lab results sheet" tokens. Values are RGB channels so Tailwind opacity modifiers work
-   (bg-accent/10). The hex in each comment is the specified colour. Light is :root, dark is .dark. */
 :root {
   color-scheme: light;
-  --bg: 243 246 249; /* #F3F6F9 */
-  --surface: 255 255 255; /* #FFFFFF */
-  --surface-2: 247 249 251; /* #F7F9FB */
-  --ink: 15 30 44; /* #0F1E2C */
-  --ink-2: 74 91 108; /* #4A5B6C */
-  --ink-3: 99 114 130; /* #637282 */
-  --line: 217 225 232; /* #D9E1E8 */
-  --line-strong: 184 197 209; /* #B8C5D1 */
-  --accent: 29 79 145; /* #1D4F91 */
-  --accent-ink: 255 255 255; /* #FFFFFF */
-  --accent-soft: 227 236 247; /* #E3ECF7 */
-  --track: 237 242 247; /* #EDF2F7 */
-  --band: 207 221 236; /* #CFDDEC */
-  --median: 94 122 153; /* #5E7A99 */
-  --flag-low: 161 92 7; /* #A15C07 */
-  --flag-low-soft: 251 239 217; /* #FBEFD9 */
-  --critical: 180 35 24; /* #B42318 */
-  --critical-soft: 253 236 234; /* #FDECEA */
-  --positive: 30 107 78; /* #1E6B4E */
-  --positive-soft: 227 242 236; /* #E3F2EC */
-  --sidebar: 18 48 79; /* #12304F */
-  --sidebar-ink: 220 230 240; /* #DCE6F0 */
-  --sidebar-muted: 147 168 190; /* #93A8BE */
-  --sidebar-active: 127 176 232; /* #7FB0E8 */
-  --series-1: 29 79 145; /* #1D4F91 */
-  --series-2: 15 123 123; /* #0F7B7B */
-  --series-3: 161 92 7; /* #A15C07 */
-  --series-4: 107 63 160; /* #6B3FA0 */
+  --bg: 243 246 249;
+  --surface: 255 255 255;
+  --surface-2: 247 249 251;
+  --ink: 15 30 44;
+  --ink-2: 74 91 108;
+  --ink-3: 99 114 130;
+  --line: 217 225 232;
+  --line-strong: 184 197 209;
+  --accent: 29 79 145;
+  --accent-ink: 255 255 255;
+  --accent-soft: 227 236 247;
+  --track: 237 242 247;
+  --band: 207 221 236;
+  --median: 94 122 153;
+  --flag-low: 161 92 7;
+  --flag-low-soft: 251 239 217;
+  --critical: 180 35 24;
+  --critical-soft: 253 236 234;
+  --positive: 30 107 78;
+  --positive-soft: 227 242 236;
+  --sidebar: 18 48 79;
+  --sidebar-ink: 220 230 240;
+  --sidebar-muted: 147 168 190;
+  --sidebar-active: 127 176 232;
+  --series-1: 29 79 145;
+  --series-2: 15 123 123;
+  --series-3: 161 92 7;
+  --series-4: 107 63 160;
 }
 
 .dark {
   color-scheme: dark;
-  --bg: 14 19 24; /* #0E1318 */
-  --surface: 21 27 34; /* #151B22 */
-  --surface-2: 27 35 44; /* #1B232C */
-  --ink: 230 237 243; /* #E6EDF3 */
-  --ink-2: 169 182 195; /* #A9B6C3 */
-  --ink-3: 133 149 165; /* #8595A5 */
-  --line: 38 49 60; /* #26313C */
-  --line-strong: 54 68 82; /* #364452 */
-  --accent: 127 176 232; /* #7FB0E8 */
-  --accent-ink: 14 19 24; /* #0E1318 */
-  --accent-soft: 26 46 69; /* #1A2E45 */
-  --track: 31 41 51; /* #1F2933 */
-  --band: 42 61 82; /* #2A3D52 */
-  --median: 127 149 171; /* #7F95AB */
-  --flag-low: 227 166 74; /* #E3A64A */
-  --flag-low-soft: 58 44 20; /* #3A2C14 */
-  --critical: 240 113 103; /* #F07167 */
-  --critical-soft: 59 26 24; /* #3B1A18 */
-  --positive: 92 197 154; /* #5CC59A */
-  --positive-soft: 21 48 42; /* #15302A */
-  --sidebar: 11 28 46; /* #0B1C2E */
-  --sidebar-ink: 213 225 236; /* #D5E1EC */
-  --sidebar-muted: 139 160 181; /* #8BA0B5 */
-  --sidebar-active: 127 176 232; /* #7FB0E8 */
-  --series-1: 127 176 232; /* #7FB0E8 */
-  --series-2: 79 193 193; /* #4FC1C1 */
-  --series-3: 227 166 74; /* #E3A64A */
-  --series-4: 183 148 230; /* #B794E6 */
+  --bg: 14 19 24;
+  --surface: 21 27 34;
+  --surface-2: 27 35 44;
+  --ink: 230 237 243;
+  --ink-2: 169 182 195;
+  --ink-3: 133 149 165;
+  --line: 38 49 60;
+  --line-strong: 54 68 82;
+  --accent: 127 176 232;
+  --accent-ink: 14 19 24;
+  --accent-soft: 26 46 69;
+  --track: 31 41 51;
+  --band: 42 61 82;
+  --median: 127 149 171;
+  --flag-low: 227 166 74;
+  --flag-low-soft: 58 44 20;
+  --critical: 240 113 103;
+  --critical-soft: 59 26 24;
+  --positive: 92 197 154;
+  --positive-soft: 21 48 42;
+  --sidebar: 11 28 46;
+  --sidebar-ink: 213 225 236;
+  --sidebar-muted: 139 160 181;
+  --sidebar-active: 127 176 232;
+  --series-1: 127 176 232;
+  --series-2: 79 193 193;
+  --series-3: 227 166 74;
+  --series-4: 183 148 230;
 }

@@ -22,7 +22,7 @@ describe("CvViewer", () => {
 
   it("renders a PDF page by page", async () => {
     const get = vi.spyOn(client.api, "get").mockResolvedValue({ data: blob("application/pdf") });
-    loadPdf.mockResolvedValue({ numPages: 2, renderPage: vi.fn(async () => undefined) });  // an own implementation survives restoreAllMocks
+    loadPdf.mockResolvedValue({ numPages: 2, renderPage: vi.fn(async () => undefined) });
     render(<CvViewer source={{ kind: "candidate", id: 7 }} filename="cv.pdf" />);
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/candidates/7/resume?inline=1", { responseType: "blob" });
@@ -74,7 +74,6 @@ describe("CvViewer page changes (final review)", () => {
   it("a quick second page change cancels the render in progress instead of failing", async () => {
     vi.spyOn(client.api, "get").mockResolvedValue({ data: blob("application/pdf") });
     const signals: AbortSignal[] = [];
-    // like pdf.js: a second render on the same canvas while one is running is an error, unless the first was cancelled
     let running = false;
     const renderPage = vi.fn((_n: number, _c: HTMLCanvasElement, opts: { signal?: AbortSignal }) => {
       if (running) return Promise.reject(new Error("Cannot use the same canvas during multiple render() operations"));

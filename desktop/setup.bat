@@ -1,5 +1,4 @@
 @echo off
-rem One-time setup for the LIRES desktop app: installs the window component and creates the shortcuts.
 cd /d "%~dp0.."
 if not exist "backend\.venv\Scripts\python.exe" (
   echo The backend virtual environment was not found at backend\.venv
@@ -18,3 +17,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install_shortcut.ps1"
 echo.
 echo Done. Start LIRES from the LIRES icon on your Desktop.
 pause
+

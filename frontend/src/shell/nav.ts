@@ -43,7 +43,6 @@ export function navFor(role: Role): NavGroup[] {
   return staff(role === "manager");
 }
 
-/** Which nav item a path belongs to (detail pages light up their list's item). */
 export function activeItem(role: Role, path: string): string | null {
   const items = navFor(role).flatMap((g) => g.items);
   const exact = items.find((i) => i.to === path);

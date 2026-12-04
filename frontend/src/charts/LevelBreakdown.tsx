@@ -1,5 +1,3 @@
-/** One candidate against every level in detail: this job's applicants, the company and the market.
- * Each comparison has its own kind of chart, and every chart can be read as a table. Hand-drawn SVG only. */
 import { ReactNode, useState } from "react";
 import type { Benchmark } from "../api/types";
 import { cls, date, fmt } from "../lib/format";
@@ -42,7 +40,6 @@ function Facts({ title, rows }: { title: string; rows: FactRow[] }) {
   );
 }
 
-/** A chart with a small heading and its own table view. */
 function Figure({ title, note, head, rows, children }: { title: string; note?: ReactNode; head: string[]; rows: (string | number)[][]; children: ReactNode }) {
   const [asTable, setAsTable] = useState(false);
   return (

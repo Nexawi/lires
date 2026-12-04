@@ -1,7 +1,3 @@
-// Bundle budget (frontend redesign, Task 15). Run after `npm run build`.
-//  - entry (index-*.js) + vendor-*.js ≤ 170 KB gzipped: the first paint of every page pays for these
-//  - each page chunk (*Page-*.js) ≤ 40 KB gzipped
-//  - the heavy charts and pdf chunks are imported statically only by the pages that draw charts or CVs
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";

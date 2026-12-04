@@ -13,8 +13,6 @@ const LEVELS = [
 ] as const;
 const d = (a: number | null | undefined, b: number | null | undefined) => (typeof a === "number" && typeof b === "number" ? Math.round((a - b) * 10) / 10 : null);
 
-/** The hover card. Each entry is named from its own series key (p0…p3): recharts leaves out null values, so the
- * position in the list is not the person. */
 export function DiffTooltip({ label, names, payload }: { label: string; names: string[]; payload: { dataKey: string; value: number | null }[] }) {
   if (!payload.length) return null;
   return (
@@ -26,7 +24,6 @@ export function DiffTooltip({ label, names, payload }: { label: string; names: s
   );
 }
 
-/** One cell of a level table: the difference when there is one, otherwise what the figure says. */
 function cell(r: FactRow) {
   if (r.diff != null) return `${signed(r.diff, r.unit === "%" ? 0 : 1)}${r.unit ?? ""}`;
   if (r.value === "No salary given" || r.value === "—") return r.value;
@@ -57,12 +54,9 @@ function LevelTable({ title, facts, names }: { title: string; facts: FactRow[][]
   );
 }
 
-/** Each compared candidate's difference from the job, the company and the market as grouped bars (one colour per
- * person, as everywhere on this page), then the full figures for each level. */
 export function LevelsDetail({ items, names }: { items: Item[]; names: string[] }) {
   const data = LEVELS.map((l) => ({ level: l.label, ...Object.fromEntries(items.map((a, i) => [`p${i}`, d(a.suitability_score, l.ref(a))])) }));
   const vals = data.flatMap((row) => items.map((_, i) => (row as Record<string, unknown>)[`p${i}`] as number | null)).filter((v): v is number => v != null);
-  // zero always shows; the axis only reaches below it when someone is below a level
   const lo = Math.min(0, Math.floor(Math.min(...vals, 0) / 5) * 5);
   const hi = Math.max(10, Math.ceil(Math.max(...vals, 0) / 5) * 5 + 5);
   const step = Math.max(5, Math.ceil((hi - lo) / 5 / 5) * 5);

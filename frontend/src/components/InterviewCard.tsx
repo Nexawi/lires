@@ -6,7 +6,6 @@ import { Button, Dialog, Field, FormAlert, Icon, StatusBadge, Textarea, useToast
 
 const IV_TONE: Record<string, string> = { scheduled: "interview", confirmed: "hired", reschedule_requested: "hold", cancelled: "withdrawn", completed: "evaluated" };
 
-/** A candidate's interview: confirm, ask for another time, or add it to a calendar. */
 export function InterviewCard({ iv, title, onChange }: { iv: Interview; title: string; onChange: () => void }) {
   const toast = useToast();
   const [ask, setAsk] = useState(false);

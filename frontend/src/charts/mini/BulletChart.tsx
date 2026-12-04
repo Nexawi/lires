@@ -3,7 +3,6 @@ import { signed } from "../Levels";
 import { cls, fmt } from "../../lib/format";
 import { clamp, Key, Legend } from "./common";
 
-/** One bullet per criterion: this candidate's bar against the shaded middle half of the job's applicants and their average. */
 export function BulletChart({ label, rows }: { label: string; rows: CriterionLevels[] }) {
   const summary = `${label}: ` + rows.map((r) => `${r.name} ${fmt(r.score)} against a job average of ${fmt(r.job)}`).join("; ") + ".";
   return (

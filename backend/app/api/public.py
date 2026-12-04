@@ -1,4 +1,3 @@
-"""Public job board (no login). v2: applying and tracking need a candidate account (see api/me.py)."""
 from flask import Blueprint, current_app, jsonify
 
 from ..extensions import db
@@ -22,15 +21,12 @@ def open_jobs():
     } for j in jobs])
 
 
-# Demo accounts created by `flask seed`, in the order the login page lists them.
 DEMO_ACCOUNTS = [("Candidate", "candidate@lires.bh"), ("HR Manager", "manager@lires.bh"), ("Recruiter", "recruiter@lires.bh"),
                  ("Other company", "manager@finserve.bh"), ("Platform admin", "admin@lires.bh")]
 
 
 @bp.get("/public/demo-accounts")
 def demo_accounts():
-    """Login-page quick sign-in. Lists only demo users that exist and are active, so a real deployment that was never
-    seeded shows nothing; SHOW_DEMO_ACCOUNTS=false hides the panel altogether."""
     if not current_app.config.get("SHOW_DEMO_ACCOUNTS", True):
         return jsonify(accounts=[], password=None)
     from ..seed import PASSWORD

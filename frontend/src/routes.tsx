@@ -1,5 +1,3 @@
-/** Every page is its own lazily loaded chunk; routePrefetch warms a page's code and first data when the pointer
- * reaches its sidebar link, so the click lands on a page that is already loaded. */
 import { lazy } from "react";
 import { keys } from "./api/keys";
 import { prefetch } from "./api/query";
@@ -74,7 +72,6 @@ const warm = (chunk: () => Promise<unknown>, ...data: [readonly unknown[], strin
   data.forEach(([k, p]) => { prefetch(k, p).catch(() => undefined); });
 };
 
-/** Sidebar path → warm its page chunk and first data request. */
 export const routePrefetch: Record<string, () => void> = {
   "/me": warm(load.DashboardPage, [keys.me.analytics(), "/me/analytics"], [keys.me.applications(), "/me/applications"]),
   "/me/jobs": warm(load.JobBoardPage, [keys.me.jobs(), "/me/jobs"]),
@@ -86,8 +83,8 @@ export const routePrefetch: Record<string, () => void> = {
   "/leaderboard": warm(load.LeaderboardPage, [keys.jobs(), "/jobs"]),
   "/interviews": warm(load.InterviewsPage, [keys.interviews("upcoming"), "/interviews?when=upcoming"]),
   "/benchmark": warm(load.BenchmarkPage, [keys.jobs(), "/jobs"]),
-  "/insights": warm(load.InsightsPage),  // its data depends on the job in focus and the scope, read by the page
-  "/reports": warm(load.ReportsPage),  // its list depends on the job in focus, read by the page
+  "/insights": warm(load.InsightsPage),
+  "/reports": warm(load.ReportsPage),
   "/upload": warm(load.UploadPage, [keys.jobs(), "/jobs"]),
   "/company": warm(load.CompanyProfilePage, [keys.company(), "/company"]),
   "/rubrics": warm(load.RubricsPage, [keys.jobs(), "/jobs"]),

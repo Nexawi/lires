@@ -36,8 +36,7 @@ export default function UploadPage() {
   const [error, setError] = useState("");
   const openJobs = jobs.filter((j) => j.status !== "closed");
 
-  // never add CVs to a closed job: if the job in focus is closed, switch to an open one
-  useEffect(() => { if (job && job.status === "closed" && openJobs.length) setJobId(openJobs[0].job_id); }, [job?.job_id, openJobs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (job && job.status === "closed" && openJobs.length) setJobId(openJobs[0].job_id); }, [job?.job_id, openJobs.length]);
 
   const ids = entries.map((e) => e.application_id).filter((x): x is number => !!x);
   const poll = useApi<{ items: Polled[] }>(["poll", ids.join(",")], `/applications/poll?ids=${ids.join(",")}`, {
@@ -53,7 +52,7 @@ export default function UploadPage() {
       reload(); queryClient.invalidateQueries({ queryKey: ["applicants"] }); queryClient.invalidateQueries({ queryKey: ["analytics"] });
     }
     wasPending.current = pending;
-  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pending]);
 
   function addFiles(list: FileList | File[]) {
     setError("");

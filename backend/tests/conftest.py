@@ -1,4 +1,3 @@
-"""Shared test helpers: app factory, login tokens and CV files."""
 import io
 
 import pytest
@@ -12,8 +11,6 @@ PASSWORD = "Lires@2026"
 
 
 def build_app(tmp, file_db: bool = False, **overrides):
-    """TEST_PG_SERVER=postgresql+psycopg2://user@host:port/postgres runs the suite against Postgres: every test app
-    gets its own throwaway database (created here, dropped in teardown), mirroring SQLite's per-app isolation."""
     attrs = {"UPLOAD_DIR": tmp, **overrides}
     pg = pg_database()
     if pg:
@@ -84,7 +81,6 @@ def token(client, email, pw=PASSWORD):
 
 
 def make_cv(name: str, skills: list[str], years: int = 5, title: str = "Software Engineer") -> bytes:
-    """A real, text-based PDF CV (bytes) for upload tests."""
     import tempfile
     from pathlib import Path
     text = "\n".join([name, title, f"Manama, Bahrain | {name.split()[0].lower()}@example.bh", "",

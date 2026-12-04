@@ -97,6 +97,6 @@ describe("refresh from anywhere", () => {
     expect(inv).toHaveBeenCalledTimes(2);
     const hard = new KeyboardEvent("keydown", { key: "F5", shiftKey: true, cancelable: true, bubbles: true });
     window.dispatchEvent(hard);
-    expect(hard.defaultPrevented).toBe(false);  // Shift+F5 still reloads the whole app
+    expect(hard.defaultPrevented).toBe(false);
   });
 });

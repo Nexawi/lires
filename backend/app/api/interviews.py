@@ -1,5 +1,3 @@
-"""Interview scheduling (v2, design §5.7). Company staff schedule; the candidate confirms or asks for another time.
-Times are sent with a timezone offset and stored as naive UTC; responses always end in 'Z'."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -19,7 +17,6 @@ SCHEDULABLE = ("evaluated", "shortlisted", "hold", "interview")
 
 
 def parse_when(raw) -> datetime:
-    """ISO-8601 with an explicit offset → naive UTC. A time without an offset is ambiguous: refuse it."""
     if not isinstance(raw, str) or not raw.strip():
         abort(400, description="Choose a date and time for the interview")
     try:
@@ -128,7 +125,6 @@ def complete(ivid):
 @bp.post("/interviews/<int:ivid>/confirm")
 @roles(*STAFF)
 def staff_confirm(ivid):
-    """Only for applicants without an account (company-uploaded CVs): the company records their confirmation."""
     iv = get_scoped_or_404(Interview, ivid)
     if iv.application.candidate.user_id is not None:
         return err("This candidate confirms the interview themselves in LIRES", 409)

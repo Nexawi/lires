@@ -1,7 +1,6 @@
 import { KeyboardEvent } from "react";
 import { cls } from "../lib/format";
 
-/** In-page tabs (page sections). Arrow keys move between tabs. */
 export function Tabs<T extends string>({ value, onChange, tabs, label }: {
   value: T; onChange: (v: T) => void; tabs: { id: T; label: string; count?: number }[]; label: string;
 }) {
@@ -28,7 +27,6 @@ export function Tabs<T extends string>({ value, onChange, tabs, label }: {
   );
 }
 
-/** Small option switch (filters). */
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; label: string;
 }) {

@@ -3,7 +3,6 @@ import { api, errMsg } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { Button, Icon, useToast } from "../ui";
 
-/** Unverified email and pending-company notices, shown at the top of every signed-in page. */
 export function AccountBanners() {
   const { user } = useAuth();
   const toast = useToast();

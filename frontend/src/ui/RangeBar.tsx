@@ -1,6 +1,3 @@
-/** The reference-range bar — LIRES's signature. A value on a 0–100 track, the applicant pool's middle half shaded as
- * the reference range, a median tick, and a lab-style H/L flag only when the value falls outside the range.
- * Candidate views use mode "threshold": the job's pass mark is the reference and no pool data is shown. */
 import { cls } from "../lib/format";
 import { ordinal, rangeFlag } from "../lib/stats";
 import { Flag } from "./Labels";
@@ -78,7 +75,6 @@ export function RangeBar({ mode, label, value, band = null, median = null, perce
           {!has && !series && <span className="absolute inset-y-0 left-0 flex items-center rounded-[3px] bg-surface pr-2 text-sm text-ink-3">Not scored yet</span>}
         </span>
       </Tooltip>
-      {/* fixed flag column: every row's track keeps the same width, so positions compare down a list */}
       {mode === "pool" && !series && <span className="flex w-[22px] shrink-0 justify-end">{flag && <Flag kind={flag} />}</span>}
       {mode === "pool" && has && !band && !series && <span className="sr-only">Too few applicants for a range</span>}
     </div>

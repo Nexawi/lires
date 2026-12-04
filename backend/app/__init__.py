@@ -1,4 +1,3 @@
-"""LIRES — LLM-Based Intelligent Recruitment Evaluation System (Flask application factory)."""
 import logging
 import os
 import sys
@@ -16,7 +15,6 @@ def _is_cli_task() -> bool:
 
 
 def create_app(config_class=Config) -> Flask:
-    # the installed desktop app keeps the built interface in its own program folder
     static_dir = Path(os.getenv("LIRES_STATIC_DIR") or Path(__file__).resolve().parent.parent.parent / "frontend" / "dist")
     app = Flask(__name__, static_folder=None)
     app.config.from_object(config_class)
@@ -41,7 +39,7 @@ def create_app(config_class=Config) -> Flask:
         system.apply_runtime_settings(app)
         if not app.testing and not _is_cli_task():
             from .services.pipeline import recover_stuck
-            recover_stuck()  # applications left mid-pipeline by a restart are re-queued
+            recover_stuck()
 
     @app.errorhandler(HTTPException)
     def _http(e):
@@ -51,22 +49,21 @@ def create_app(config_class=Config) -> Flask:
                        "Upload too large — reduce the batch size or file size"), e.code
 
     @app.errorhandler(Exception)
-    def _crash(e):  # never leak resume contents / stack traces to clients (Report §5.2.8)
+    def _crash(e):
         logging.getLogger("lires").exception("unhandled error")
         db.session.rollback()
         return jsonify(error="Internal server error"), 500
 
     @app.route("/api/<path:_rest>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
-    def api_not_found(_rest):  # unknown API routes are a JSON 404 for every method (never the SPA, never a 405)
+    def api_not_found(_rest):
         return jsonify(error="Not found"), 404
 
-    # Serve the built React app (single-container deployment)
     if static_dir.exists():
         @app.get("/", defaults={"path": ""})
         @app.get("/<path:path>")
         def spa(path):
             if path == "api" or path.startswith("api/"):
-                return jsonify(error="Not found"), 404  # unknown API routes must not return the SPA HTML
+                return jsonify(error="Not found"), 404
             target = static_dir / path
             if path and target.is_file():
                 return send_from_directory(static_dir, path)

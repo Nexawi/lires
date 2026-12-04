@@ -1,5 +1,3 @@
-/** LIRES "lab results sheet" design tokens. Colours come from CSS variables in src/theme/tokens.css (light on
- * :root, dark on .dark), so every utility follows the light/dark setting. */
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 const TOKENS = ["bg", "surface", "surface-2", "ink", "ink-2", "ink-3", "line", "line-strong", "accent", "accent-ink",
   "accent-soft", "track", "band", "median", "flag-low", "flag-low-soft", "critical", "critical-soft", "positive",

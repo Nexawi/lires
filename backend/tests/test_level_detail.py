@@ -1,4 +1,3 @@
-"""Comparison detail on every level (plan 2026-12-03-detailed-comparisons): the job, the company and the market."""
 import json
 import statistics
 
@@ -19,7 +18,6 @@ def c(tmp_path_factory):
 
 
 def _h(c):
-    """Sign in once per module: the sign-in rate limit counts every test's logins."""
     if not hasattr(c, "_rec_headers"):
         c._rec_headers = token(c, RECRUITER)
     return c._rec_headers
@@ -160,7 +158,6 @@ def test_small_groups_are_null(c):
 
 
 def test_market_estimated_salary_is_marked(c):
-    """With no salary on the CV the pipeline uses the market median; the comparison must say so (review finding 1)."""
     aid = _scored(c, _company_job(c))[2]
     with c.app.app_context():
         a = db.session.get(Application, aid)
@@ -170,7 +167,6 @@ def test_market_estimated_salary_is_marked(c):
 
 
 def test_same_person_is_never_in_their_own_comparison_group(c):
-    """Another application by the same candidate at the company is not part of 'moved forward' (review finding 5)."""
     cid = _company_id(c)
     aid = _scored(c, _company_job(c))[0]
     _set_statuses(c, cid, aid, hired_others=0, shortlisted_others=[60.0, 70.0, 80.0, 90.0])
@@ -184,7 +180,6 @@ def test_same_person_is_never_in_their_own_comparison_group(c):
 
 
 def test_a_malformed_criterion_does_not_break_the_company(c):
-    """One bad evaluation elsewhere in the company must not stop every comparison there (review finding 10)."""
     cid = _company_id(c)
     aid = _scored(c, _company_job(c))[0]
     with c.app.app_context():
@@ -196,7 +191,6 @@ def test_a_malformed_criterion_does_not_break_the_company(c):
 
 
 def test_job_scores_travel_with_the_comparison(c):
-    """A stored report keeps the job's scores, so its histogram matches its other figures (review finding 2)."""
     job_id = _company_job(c)
     aid = _scored(c, job_id)[0]
     with c.app.app_context():

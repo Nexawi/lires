@@ -1,4 +1,3 @@
-"""Raw text extraction from PDF (pdfplumber) and DOCX (python-docx) resumes — Report §4.6.1."""
 import re
 from pathlib import Path
 
@@ -19,7 +18,7 @@ def extract_text(path: str | Path) -> str:
             raise ExtractionError(f"Unsupported file type: .{ext}")
     except ExtractionError:
         raise
-    except Exception as exc:  # corrupted / encrypted files
+    except Exception as exc:
         raise ExtractionError(f"Could not read {path.name}: {exc.__class__.__name__}") from exc
 
     text = _clean(text)
@@ -53,7 +52,7 @@ def _docx(path: Path) -> str:
 
 def _clean(text: str) -> str:
     text = text.replace("\x00", " ")
-    text = re.sub(r"\(cid:\d+\)", "•", text)  # unmapped glyphs (usually bullets) from pdfplumber
+    text = re.sub(r"\(cid:\d+\)", "•", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -64,7 +63,6 @@ def allowed_file(filename: str, allowed: set[str]) -> bool:
 
 
 def sniff_ok(path: Path) -> bool:
-    """Magic-byte check so renamed files are rejected (input validation, Report §5.2.8)."""
     with open(path, "rb") as fh:
         head = fh.read(5)
     ext = path.suffix.lower()

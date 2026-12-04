@@ -1,4 +1,3 @@
-"""Analytics dashboard (FR-10, UC-06), market benchmarks (FR-08), settings & audit log."""
 import time
 
 from flask import Blueprint, Response, current_app, jsonify, request
@@ -42,7 +41,7 @@ def analytics_export():
 
 
 @bp.get("/benchmarks")
-@roles("admin", "manager", "recruiter")  # market reference data is global, not company data
+@roles("admin", "manager", "recruiter")
 def benchmarks():
     q = MarketBenchmark.query
     if request.args.get("job_title"):
@@ -62,12 +61,10 @@ def refresh_benchmarks():
     return jsonify(refreshed=n)
 
 
-# ---------------- Settings & Supabase sync status ----------------
 RUNTIME_KEYS = {"OLLAMA_MODEL": str, "OLLAMA_URL": str, "LLM_TEMPERATURE": float, "LLM_FALLBACK": as_bool}
 
 
 def apply_runtime_settings(app):
-    """Load persisted admin settings into the live engine (called on start-up and after PUT /settings)."""
     eng = app.extensions["lires"]["engine"]
     for row in SystemSetting.query.filter(SystemSetting.key.in_(RUNTIME_KEYS.keys())).all():
         app.config[row.key] = row.value
@@ -81,7 +78,6 @@ def apply_runtime_settings(app):
 @bp.get("/engine-status")
 @roles("admin")
 def engine_status():
-    """Cheap endpoint for the header strip; cached for 30 s so navigation never waits on an Ollama probe."""
     cache = current_app.extensions.setdefault("engine_status_cache", {"t": 0.0, "v": None})
     if cache["v"] is None or time.time() - cache["t"] > 30:
         st = current_app.extensions["lires"]["engine"].status()
@@ -100,7 +96,7 @@ def get_settings():
     tables = inspect(db.engine).get_table_names()
     counts = {m.__tablename__: db.session.query(m).count() for m in
               (User, JobPosting, Candidate, Application, EvaluationReport, SkillProfile, MarketBenchmark, AuditLog)} \
-        if current_user.role == "admin" else {}  # platform-wide totals are not a company's business
+        if current_user.role == "admin" else {}
     last = db.session.query(db.func.max(Application.evaluated_at)).scalar()
     admin = current_user.role == "admin"
     hidden = "hidden"

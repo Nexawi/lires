@@ -2,7 +2,6 @@ import { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useOverlay } from "./Panel";
 
-/** For decisions that need protected focus (confirmations, short forms). Everything else uses Panel. */
 export function Dialog({ open, onClose, title, children, footer, wide = false }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {

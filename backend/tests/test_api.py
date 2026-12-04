@@ -1,4 +1,3 @@
-"""End-to-end API tests (run: cd backend && pytest -q). Uses in-memory SQLite + heuristic engine."""
 import io
 from pathlib import Path
 
@@ -20,7 +19,6 @@ def test_login_and_rbac(client):
     assert client.post("/api/auth/login", json={"email": "manager@lires.bh", "password": "x"}).status_code == 401
     rec = token(client, "recruiter@lires.bh")
     assert client.get("/api/auth/me", headers=rec).json["user"]["role"] == "recruiter"
-    # recruiter cannot create jobs or users (server-side RBAC)
     assert client.post("/api/jobs", json={"title": "X"}, headers=rec).status_code == 403
     assert client.post("/api/users", json={}, headers=rec).status_code == 403
     assert client.get("/api/jobs").status_code == 401
@@ -39,7 +37,7 @@ def test_job_rubric_validation(client):
     locked = client.get("/api/jobs", headers=mgr).json["jobs"]
     eng = next(j for j in locked if j["code"] == "CSC-2026-ENG")
     r = client.put(f"/api/jobs/{eng['job_id']}", json={"criteria": good["criteria"]}, headers=mgr)
-    assert r.status_code == 409  # locked rubric
+    assert r.status_code == 409
 
 
 def test_upload_pipeline_and_leaderboard(client):
@@ -108,7 +106,6 @@ def test_analytics(client):
 
 
 def test_public_portal(client):
-    """v2: the public board lists open jobs; applying and tracking need a candidate account."""
     jobs = client.get("/api/public/jobs").json["jobs"]
     assert jobs and all(j["company_name"] for j in jobs)
     h = token(client, "candidate2@lires.bh")
@@ -117,7 +114,6 @@ def test_public_portal(client):
     tracked = client.get("/api/me/applications", headers=h).json["items"]
     assert any(a["application_id"] == r.json["application"]["application_id"] for a in tracked)
     assert client.post("/api/me/applications", headers=h, json={"job_id": jobs[0]["job_id"]}).status_code == 409
-
 
 
 def test_candidate_verification_and_erasure(client):
@@ -138,7 +134,7 @@ def test_admin_users_and_settings(client):
     adm = token(client, "admin@lires.bh")
     body = {"name": "New Rec", "email": "new@lires.bh", "role": "recruiter", "password": "Password1!"}
     r = client.post("/api/users", headers=adm, json=body)
-    assert r.status_code == 400 and "need a company" in r.json["error"]  # v2: staff always belong to a company
+    assert r.status_code == 400 and "need a company" in r.json["error"]
     gt = token(client, "manager@lires.bh")
     cid = client.get("/api/auth/me", headers=gt).json["user"]["company_id"]
     r = client.post("/api/users", headers=adm, json={**body, "company_id": cid})

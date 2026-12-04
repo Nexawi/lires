@@ -3,7 +3,6 @@ import type { Interview } from "../api/types";
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const esc = (s?: string | null) => (s || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 
-/** "Add to calendar": a client-side .ics for an interview (same fields the invitation email carries). */
 export function downloadIcs(iv: Interview, title: string) {
   const start = new Date(iv.scheduled_at);
   const end = new Date(start.getTime() + iv.duration_min * 60000);

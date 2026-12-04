@@ -7,10 +7,6 @@ import { Sidebar } from "./Sidebar";
 const KEY = "lires.sidebar";
 const NARROW = "(max-width: 1179px)";
 
-/** One shell for every role: sidebar on the left, the page in a 1320 px column. The sidebar collapses to an icon
- * rail on request (remembered) or automatically below 1180 px unless the user expanded it. */
-/** Reload every piece of data on screen (and mark the rest stale) without reloading the app, so nothing typed or
- * opened is lost. Used by the sidebar's Refresh button and by F5 / Ctrl+R; Shift+F5 / Ctrl+Shift+R still reload the app. */
 export const refreshAll = () => queryClient.invalidateQueries();
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -37,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const toggle = useCallback(() => {
     const next = collapsed ? "expanded" : "collapsed";
     setStored(next);
-    try { localStorage.setItem(KEY, next); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, next); } catch {  }
   }, [collapsed]);
 
   return (

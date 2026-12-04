@@ -1,4 +1,3 @@
-"""v2: every company sees only its own data (tenant isolation), the platform admin sees no HR data."""
 import pytest
 
 from app.extensions import db
@@ -121,7 +120,7 @@ def test_registered_candidate_profile_is_read_only_for_company(client):
     gt = token(client, "manager@lires.bh")
     with client.app.app_context():
         cid = Candidate.query.filter(Candidate.user_id.isnot(None), Candidate.email == "candidate@lires.bh").one().candidate_id
-    assert client.get(f"/api/candidates/{cid}", headers=gt).status_code == 200  # applied to Gulf Tech
+    assert client.get(f"/api/candidates/{cid}", headers=gt).status_code == 200
     r = client.put(f"/api/candidates/{cid}", headers=gt, json={"current_title": "CEO"})
     assert r.status_code == 403 and "own profile" in r.json["error"]
 

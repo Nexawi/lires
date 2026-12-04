@@ -1,12 +1,9 @@
-/** A candidate against every level in detail: this job's applicants, the company, the market, and other candidates.
- * Pure functions from the API's Benchmark block to rows the comparison components draw. */
 import type { Benchmark, CompareResponse } from "../api/types";
 import { fmt } from "../lib/format";
 import { ordinal } from "../lib/stats";
 
 export type FactRow = { label: string; value: string; reference: string; diff: number | null; lowerIsBetter?: boolean; note?: string; unit?: string };
 export const tooFew = (n: number) => `Too few to compare (${n})`;
-/** True when the salary behind cost per point is the market's estimate, because the CV gave none. */
 export const estimated = (b: Benchmark) => b.market?.salary_source === "market";
 
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -40,7 +37,6 @@ export function jobFacts(b: Benchmark, score: number): FactRow[] {
 export function companyFacts(b: Benchmark, score: number): FactRow[] {
   const o = b.organizational ?? ({} as Benchmark["organizational"]);
   const s = fmt(score);
-  // undefined: not in this (older) comparison → "—"; null: computed but too few people → say so
   const group = (label: string, g?: { count: number; avg: number | null }): FactRow =>
     ({ label, value: s, reference: !g ? "—" : num(g.avg) ? `${fmt(g.avg)} average of ${g.count}` : tooFew(g.count), diff: g ? minus(score, g.avg) : null });
   const band = num(o.p25) && num(o.p75);
@@ -58,7 +54,6 @@ export function companyFacts(b: Benchmark, score: number): FactRow[] {
 export function marketFacts(b: Benchmark, score: number): FactRow[] {
   const m = b.market ?? ({} as Benchmark["market"]);
   const est = estimated(b);
-  // a salary the pipeline took from the market (none on the CV) is not the candidate's own
   const salary = num(m.salary_used) && !est ? m.salary_used : null;
   return [
     { label: "Market median score", value: fmt(score), reference: fmt(m.median_suitability), diff: num(m.score_delta) ? m.score_delta : minus(score, m.median_suitability) },
@@ -97,7 +92,6 @@ export function skillLevels(b: Benchmark): SkillLevels[] {
 export type H2HRow = { label: string; values: string[]; best: number | null };
 type Item = CompareResponse["items"][number];
 
-/** Index of the single best value, or null when it's tied or nothing can be compared. */
 function bestOf(values: (number | null | undefined)[], lower = false): number | null {
   const ok = values.map((v, i) => [v, i] as const).filter((p): p is readonly [number, number] => num(p[0]));
   if (ok.length < 2) return null;
@@ -118,7 +112,6 @@ function criteriaLed(items: Item[]): number[] {
 }
 
 const isEst = (a: Item) => a.salary_source === "market";
-/** Fill in the estimated values left out of the comparison, labelled as estimates (never marked best). */
 function marked(r: H2HRow, items: Item[], get: (a: Item) => number | null | undefined, show: (v: number) => string): H2HRow {
   return { ...r, values: r.values.map((v, i) => { const x = get(items[i]); return isEst(items[i]) && num(x) ? show(x) : v; }) };
 }
@@ -155,7 +148,6 @@ export function skillsMatrix(items: Item[], limit = 12): { name: string; market:
   return names.slice(0, limit).map((name) => ({ name, market: market.get(name) ?? null, values: per.map((m) => m.get(name) ?? null) }));
 }
 
-/** The job's scores in ten bins of ten points (100 falls in the last); the candidate's own bin is marked. */
 export function histogram(values: number[], score: number, bins = 10): { from: number; to: number; count: number; mine: boolean }[] {
   const w = 100 / bins;
   const at = (v: number) => Math.min(bins - 1, Math.max(0, Math.floor(v / w)));

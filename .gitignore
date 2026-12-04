@@ -10,14 +10,11 @@ backend/instance/
 frontend/tsconfig.tsbuildinfo
 .superpowers/
 
-# test coverage data
 .coverage
 htmlcov/
 
-# desktop app
 desktop/logs/
 desktop/.webview/
 
-# installer build output
 build/
 dist-installer/

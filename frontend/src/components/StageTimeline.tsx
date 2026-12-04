@@ -16,7 +16,6 @@ const TERMINAL: Record<string, { label: string; icon: string; tone: string }> = 
   failed: { label: "Needs attention: we couldn't read the CV", icon: "error", tone: "text-flag-low" },
 };
 
-/** One application's route: Received → AI screening → Under review → Shortlisted → Interview → Offer. */
 export function StageTimeline({ app }: { app: CandidateApplication }) {
   const when = (key: string) => [...app.timeline].reverse().find((t) => t.status === key)?.at;
   const terminal = TERMINAL[app.status];

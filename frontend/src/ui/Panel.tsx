@@ -5,10 +5,8 @@ import { IconButton } from "./Button";
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])';
 
-/** Shared focus handling for overlays: focus moves in, Tab stays inside, Esc closes, focus returns to the opener. */
 export function useOverlay(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
-  // callers pass a new onClose on every render; reading it through a ref keeps focus where the person is typing
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -31,7 +29,6 @@ export function useOverlay(open: boolean, onClose: () => void) {
   return ref;
 }
 
-/** Right-side panel for details that should not take the user away from the list they are working in. */
 export function Panel({ open, onClose, title, width = 480, children, footer }: {
   open: boolean; onClose: () => void; title: ReactNode; width?: 480 | 640; children: ReactNode; footer?: ReactNode;
 }) {

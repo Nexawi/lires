@@ -1,8 +1,3 @@
-"""Quantified suitability scoring and ranking (FR-04, FR-05, Report §5.2.4).
-
-The LLM proposes per-criterion scores; the backend applies the rubric weights so the final
-0–100 score is reproducible and consistent across every candidate of a job batch.
-"""
 import threading
 from collections import defaultdict
 
@@ -26,8 +21,6 @@ _rank_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
 
 
 def rerank_job(job_id: int) -> None:
-    """Ordinal ranking by score desc; ties broken by lower cost-to-ability ratio, then submission time.
-    Serialised per job so concurrent workers cannot commit interleaved (duplicate) ranks."""
     with _rank_locks[job_id]:
         _rerank(job_id)
 
@@ -48,7 +41,6 @@ def _rerank(job_id: int) -> None:
 
 
 def car_band(ratio: float | None, market_ratio: float | None = None) -> dict:
-    """Qualitative band for the cost-to-ability ratio, relative to the market ratio where known."""
     if ratio is None:
         return {"label": "Unknown", "level": "none"}
     ref = market_ratio or 20.0

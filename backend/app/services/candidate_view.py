@@ -1,9 +1,3 @@
-"""What a candidate may see about their own applications and profile (v2).
-
-Built from explicit allow-lists, never from `to_dict()`, so a field added for HR later cannot leak to candidates.
-Never included: rank, batch size, cost-to-ability ratio, salary used, recommendation, HR notes, generated
-interview questions, benchmark data or anything about other candidates (design §5.8).
-"""
 from __future__ import annotations
 
 from ..models import ACTIVE_INTERVIEW, Application, Candidate, iso, utcnow
@@ -15,7 +9,7 @@ PUBLIC_STAGE_ORDER = ["received", "processing", "evaluated", "shortlisted", "int
 def _stage(app: Application) -> str:
     st = app.hold_status if app.status == "processing" and app.hold_status else app.status
     if st in ("processing", "received") and app.evaluated_at:
-        st = "evaluated"  # a re-score in progress must not move the candidate backwards
+        st = "evaluated"
     return st
 
 
@@ -24,7 +18,6 @@ def interview_view(iv) -> dict:
             "mode": iv.mode, "location": iv.location, "meeting_link": iv.meeting_link,
             "interviewers": iv.interviewers, "notes_to_candidate": iv.notes_to_candidate, "status": iv.status,
             "candidate_response": iv.candidate_response,
-            # nothing to reply to once the interview time has gone by (the API refuses it too)
             "can_respond": iv.status in ("scheduled", "reschedule_requested")
             and (iv.scheduled_at is None or iv.scheduled_at > utcnow())}
 

@@ -1,5 +1,3 @@
-/** Runs inline in index.html before the app loads (see vite.config.ts), so the first paint already has the right
- * theme. Kept free of imports so the Vite config can read it. */
 const KEY = "lires.theme";
 const QUERY = "(prefers-color-scheme: dark)";
 

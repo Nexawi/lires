@@ -1,7 +1,3 @@
-"""Pool reference ranges served to the redesigned recruiter pages (frontend redesign, Task 11).
-
-The "normal range" of a job's applicant pool is the middle half of its scores (quartiles, linear interpolation),
-the same rule the frontend's poolStats uses, so a figure counted on the server matches the bar drawn in the browser."""
 import json
 
 import pytest
